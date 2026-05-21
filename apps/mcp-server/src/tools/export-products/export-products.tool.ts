@@ -179,18 +179,20 @@ export class ExportProductsTool implements ITool, OnModuleInit {
       });
 
       // Fallback chain:
-      //   1. Node `filter-products` (richest fields, native pagination) —
-      //      500s for some stores (Komercia bug, all page sizes).
-      //   2. Laravel `/api/admin/productos` (full catalogue including drafts).
-      //   3. Public storefront `products/public/paged` (active products only,
-      //      no merchant scopes — works even when Laravel auth is degraded).
+      //   1. Laravel `/api/admin/productos` (full catalogue WITH variant prices,
+      //      includes drafts). The richest payload — required for merchants
+      //      using variant-based pricing (con_variante=1). Primary path.
+      //   2. Node `filter-products` (paginated, lighter; does NOT include the
+      //      variantes payload so prices stay at 0 for variant-based stores).
+      //   3. Public storefront `products/public/paged` (active only, no
+      //      merchant auth — last resort when Laravel + Node both fail).
       let rawProducts;
       let usedPublicFallback = false;
       try {
-        rawProducts = await client.products.exportPaged({ limit: PAGE_SIZE });
+        rawProducts = await client.products.listAllFromLaravel();
       } catch {
         try {
-          rawProducts = await client.products.listAllFromLaravel();
+          rawProducts = await client.products.exportPaged({ limit: PAGE_SIZE });
         } catch {
           rawProducts = null;
         }
