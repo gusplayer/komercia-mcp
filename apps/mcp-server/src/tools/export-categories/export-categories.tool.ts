@@ -1,4 +1,8 @@
-import { KomerciaClient, toCategory } from '@komercia-mcp/komercia-client';
+import {
+  KomerciaClient,
+  toCategory,
+  toStoreSubcategory,
+} from '@komercia-mcp/komercia-client';
 import { Injectable, OnModuleInit } from '@nestjs/common';
 
 import { KomerciaSessionService } from '../../auth/komercia-session.service.js';
@@ -8,7 +12,7 @@ import { ToolRegistry } from '../../mcp/tool.registry.js';
 
 import type { MerchantContext } from '../../auth/merchant-context.js';
 import type { ITool, CallToolResult } from '../../mcp/tool.interface.js';
-import type { Category } from '@komercia-mcp/shared';
+import type { Category, StoreSubcategory } from '@komercia-mcp/shared';
 import type { Tool } from '@modelcontextprotocol/sdk/types.js';
 
 function buildCategoryTree(categories: Category[]): string {
@@ -116,9 +120,22 @@ export class ExportCategoriesTool implements ITool, OnModuleInit {
         };
       }
 
+      // Best-effort: also fetch the public-routes subcategories list and
+      // append it as a supplementary section. If the public endpoint fails
+      // we silently skip — the primary category tree is the contract.
+      let subcategories: StoreSubcategory[] = [];
+      try {
+        const rawSubcats = await client.storefrontPublic.getProductsSubcategories(
+          merchantContext.storeId,
+        );
+        subcategories = rawSubcats.map(toStoreSubcategory);
+      } catch {
+        subcategories = [];
+      }
+
       const tree = buildCategoryTree(categories);
 
-      const output = [
+      const sections = [
         `**Category Hierarchy — ${String(total)} categories**`,
         '',
         '```',
@@ -126,7 +143,22 @@ export class ExportCategoriesTool implements ITool, OnModuleInit {
         '```',
         '',
         '_Inactive categories are marked with (inactive)._',
-      ].join('\n');
+      ];
+
+      if (subcategories.length > 0) {
+        sections.push(
+          '',
+          `## Subcategories — ${String(subcategories.length)} total`,
+          '',
+          '| Subcategory | Parent Category ID |',
+          '| --- | --- |',
+          ...subcategories.map(
+            (s) => `| ${s.name} | ${s.category_id !== '' ? s.category_id : '—'} |`,
+          ),
+        );
+      }
+
+      const output = sections.join('\n');
 
       return { content: [{ type: 'text', text: output }] };
     } catch {

@@ -1,4 +1,8 @@
-import { KomerciaClient } from '@komercia-mcp/komercia-client';
+import {
+  KomerciaClient,
+  toStoreLogos,
+  toStoreTemplateLookup,
+} from '@komercia-mcp/komercia-client';
 import { Inject, Injectable, OnModuleInit, Optional } from '@nestjs/common';
 
 import { KomerciaSessionService } from '../../auth/komercia-session.service.js';
@@ -7,15 +11,29 @@ import { ToolRegistry } from '../../mcp/tool.registry.js';
 
 import type { MerchantContext } from '../../auth/merchant-context.js';
 import type { ITool, CallToolResult } from '../../mcp/tool.interface.js';
-import type { Store } from '@komercia-mcp/shared';
+import type {
+  KomerciaStoreLogo,
+  KomerciaTemplateLookup,
+} from '@komercia-mcp/komercia-client';
+import type {
+  Store,
+  StoreLogos,
+  StoreTemplateLookup,
+} from '@komercia-mcp/shared';
 import type { Tool } from '@modelcontextprotocol/sdk/types.js';
 
 export interface KomerciaStoresClient {
   get(storeId: string): Promise<Store>;
 }
 
+export interface StorefrontPublicInfoClient {
+  lookupTemplate(criteria: string): Promise<KomerciaTemplateLookup | null>;
+  getLogos(storeId: string): Promise<KomerciaStoreLogo | null>;
+}
+
 export interface KomerciaClientInterface {
   stores: KomerciaStoresClient;
+  storefrontPublic?: StorefrontPublicInfoClient;
 }
 
 @Injectable()
@@ -59,7 +77,12 @@ export class GetStoreInfoTool implements ITool, OnModuleInit {
       // If an injected test client is provided, use it directly (test mode / DI override)
       if (this.injectedClient != null) {
         const store = await this.injectedClient.stores.get(merchantContext.storeId);
-        return { content: [{ type: 'text', text: formatStore(store) }] };
+        const storefront = await fetchStorefrontExtras(
+          this.injectedClient.storefrontPublic ?? null,
+          store,
+          merchantContext.storeId,
+        );
+        return { content: [{ type: 'text', text: formatStore(store, storefront) }] };
       }
 
       // Session-based flow (production) — requires sessionService to be wired up
@@ -118,12 +141,17 @@ export class GetStoreInfoTool implements ITool, OnModuleInit {
       });
 
       const store = await client.stores.get(merchantContext.storeId);
+      const storefront = await fetchStorefrontExtras(
+        client.storefrontPublic,
+        store,
+        merchantContext.storeId,
+      );
 
       return {
         content: [
           {
             type: 'text',
-            text: formatStore(store),
+            text: formatStore(store, storefront),
           },
         ],
       };
@@ -143,7 +171,54 @@ export class GetStoreInfoTool implements ITool, OnModuleInit {
   }
 }
 
-function formatStore(store: Store): string {
+interface StorefrontExtras {
+  lookup: StoreTemplateLookup | null;
+  logos: StoreLogos | null;
+}
+
+/**
+ * Best-effort fetch of subdomain/template/logos info to enrich the primary
+ * store record. Failures are swallowed — the main store-info response should
+ * never be blocked by a public-routes hiccup.
+ */
+async function fetchStorefrontExtras(
+  sp: StorefrontPublicInfoClient | null | undefined,
+  store: Store,
+  storeId: string,
+): Promise<StorefrontExtras> {
+  if (sp === null || sp === undefined) {
+    return { lookup: null, logos: null };
+  }
+  const slug = deriveSubdomain(store.domain);
+  const settled = await Promise.allSettled([
+    slug !== null ? sp.lookupTemplate(slug) : Promise.resolve(null),
+    sp.getLogos(storeId),
+  ]);
+
+  const [lookupRes, logosRes] = settled;
+  const lookup =
+    lookupRes.status === 'fulfilled' && lookupRes.value !== null
+      ? toStoreTemplateLookup(lookupRes.value)
+      : null;
+  const logos = logosRes.status === 'fulfilled' ? toStoreLogos(logosRes.value) : null;
+  return { lookup, logos };
+}
+
+function deriveSubdomain(domain: string): string | null {
+  if (typeof domain !== 'string' || domain.length === 0) return null;
+  let value = domain.trim().replace(/^[a-zA-Z]+:\/\//, '').replace(/^www\./i, '');
+  const slashIdx = value.indexOf('/');
+  if (slashIdx !== -1) value = value.slice(0, slashIdx);
+  if (value.length === 0) return null;
+  // For *.komercia.co URLs, use the first label as the subdomain criteria.
+  const labels = value.split('.');
+  if (value.endsWith('.komercia.co') && labels[0] !== undefined && labels[0].length > 0) {
+    return labels[0].toLowerCase();
+  }
+  return value.toLowerCase();
+}
+
+function formatStore(store: Store, extras: StorefrontExtras): string {
   const lines = [
     '# Store Information',
     '',
@@ -154,6 +229,28 @@ function formatStore(store: Store): string {
     `**Email:** ${store.email !== '' ? store.email : 'N/A'}`,
     `**Status:** ${store.active ? 'Active' : 'Inactive'}`,
   ];
+
+  const storefrontLines: string[] = [];
+  const lookup = extras.lookup;
+  if (lookup !== null) {
+    if (lookup.subdomain !== '') {
+      storefrontLines.push(`**Subdomain:** ${lookup.subdomain}`);
+    }
+    if (lookup.template_number !== null) {
+      storefrontLines.push(`**Template Number:** ${String(lookup.template_number)}`);
+    }
+    if (lookup.custom_domain !== null) {
+      storefrontLines.push(`**Custom Domain:** ${lookup.custom_domain}`);
+    }
+  }
+  const square = extras.logos?.square;
+  if (typeof square === 'string' && square.length > 0) {
+    storefrontLines.push(`**Logo:** ${square}`);
+  }
+
+  if (storefrontLines.length > 0) {
+    lines.push('', '## Storefront', '', ...storefrontLines);
+  }
 
   return lines.join('\n');
 }

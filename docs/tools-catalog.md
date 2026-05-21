@@ -1,6 +1,6 @@
 # Tools Catalog
 
-All 11 tools exposed by the MCP server. Tools marked **stub** return a placeholder response — the underlying Komercia API either does not support the operation or is not yet implemented.
+All 15 tools exposed by the MCP server. Tools marked **stub** return a placeholder response — the underlying Komercia API either does not support the operation or is not yet implemented.
 
 ---
 
@@ -185,3 +185,105 @@ Analyzes the store profile and recommends alternative e-commerce platforms for m
 - "What platform should I migrate to?"
 - "Compare Shopify vs Tiendanube for my store"
 - "Which platform is best for LATAM merchants?"
+
+---
+
+## `lookup_komercia_store`
+
+**Backend:** Node (public storefront discovery)  
+**Status:** live
+
+Looks up a Komercia storefront by its domain or subdomain. Works on **any** public Komercia store — the caller does not need to own it. Useful for verification before connecting the MCP, competitor analysis, or migration prep.
+
+Returns store ID, subdomain, custom domain (if any), template number, and active status.
+
+**Parameters:**
+
+| Name | Type | Required | Description |
+|------|------|----------|-------------|
+| `domain` | string | yes | Komercia subdomain (e.g. `altatekmarket`) or custom domain (e.g. `altatekmarket.com`). |
+
+**Example prompts:**
+- "Verify altatekmarket.com is my store"
+- "Look up the Komercia store at fosterstudios"
+- "What template does altatekmarket use?"
+
+---
+
+## `export_store_snapshot`
+
+**Backend:** Node  
+**Status:** live
+
+One-call comprehensive backup of all **public** data about the merchant's store. Designed for the Komercia wind-down: capture everything in a single JSON file before access goes away.
+
+Fires 10 endpoints in parallel via `Promise.allSettled`, so individual endpoint failures don't sink the whole snapshot. Returns nested JSON.
+
+Includes:
+
+- Store info, logos, subdomain and custom domain
+- Category hierarchy with subcategories
+- Physical locations
+- Return, privacy, and shipping policies
+- Legal entities
+- WhatsApp checkout configuration
+- Active discounts
+- Analytics IDs (Google Analytics, GTM, Facebook Pixel)
+- Blog posts (up to 50)
+
+**No parameters required.**
+
+**Example prompts:**
+- "Back up my whole store before Komercia closes"
+- "Give me a full snapshot of altatekmarket"
+- "Export everything you can about my store"
+
+---
+
+## `export_blog_posts`
+
+**Backend:** Node  
+**Status:** live
+
+Exports the store's blog posts. Supports JSON or Markdown output (Markdown includes front-matter, suitable for static site generators and Ghost imports). Optional title filter and pagination for stores with large blogs.
+
+**Parameters:**
+
+| Name | Type | Required | Description |
+|------|------|----------|-------------|
+| `format` | `"json" \| "markdown"` | yes | Output format. |
+| `title` | string | no | Filter posts whose title contains this string (case-insensitive). |
+| `page` | number | no | Page number for pagination. Defaults to `1`. |
+| `per_page` | number | no | Items per page. Defaults to `25`. |
+
+**Example prompts:**
+- "Export all my blog posts as Markdown"
+- "Give me my blog as JSON"
+- "Export blog posts about 'Black Friday' for migration"
+
+---
+
+## `get_store_marketing_setup`
+
+**Backend:** Node  
+**Status:** live
+
+Returns the marketing and analytics IDs configured on the storefront. Useful when re-configuring tracking on a new platform after migration.
+
+Includes:
+
+- Google Analytics ID
+- Google Tag Manager ID
+- Facebook Pixel ID
+- Facebook Chat plugin
+- Facebook App ID
+- Google Merchant Center ID
+- MercadoLibre ID
+- Tidio User ID
+
+**No parameters required.**
+
+**Example prompts:**
+- "What analytics IDs does my store have?"
+- "Give me my Facebook Pixel ID"
+- "Export the marketing setup so I can recreate it on Shopify"

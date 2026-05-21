@@ -6,6 +6,7 @@ import { InventoryResource } from './resources/inventory.resource.js';
 import { OrdersResource } from './resources/orders.resource.js';
 import { PaymentMethodsResource } from './resources/payment-methods.resource.js';
 import { ProductsResource } from './resources/products.resource.js';
+import { StorefrontPublicResource } from './resources/storefront-public.resource.js';
 import { StoresResource } from './resources/stores.resource.js';
 import { ThemesResource } from './resources/themes.resource.js';
 
@@ -32,6 +33,7 @@ export class KomerciaClient {
   readonly inventory: InventoryResource;
   readonly themes: ThemesResource;
   readonly paymentMethods: PaymentMethodsResource;
+  readonly storefrontPublic: StorefrontPublicResource;
 
   /**
    * Static factory for the web app login flow.
@@ -115,5 +117,7 @@ export class KomerciaClient {
       config.nodeToken,
       config.laravelToken,
     );
+
+    this.storefrontPublic = new StorefrontPublicResource(nodeHttp, config.nodePublicKey);
   }
 }

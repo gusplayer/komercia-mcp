@@ -37,6 +37,10 @@ const icons: Record<string, string> = {
   download_media_archive:        '<path d="M8 2v8M5 7l3 3 3-3M3 12v2h10v-2"/>',
   suggest_alternative_platforms: '<circle cx="4" cy="3" r="1"/><circle cx="4" cy="13" r="1"/><circle cx="12" cy="8" r="1"/><path d="M4 4v8M5 13c4 0 7-2 7-5M5 3c4 0 7 2 7 5"/>',
   validate_komercia_apis:        '<path d="M1 8h3l1-4 2 8 2-6 1 2h5"/>',
+  lookup_komercia_store:         '<circle cx="7" cy="7" r="4"/><path d="M10 10l4 4"/><path d="M7 5v2l1.5 1"/>',
+  export_store_snapshot:         '<path d="M2 3h12v10H2z"/><path d="M2 6h12"/><circle cx="4.5" cy="4.5" r="0.5"/><circle cx="6.5" cy="4.5" r="0.5"/><path d="M5 9h6M5 11h4"/><path d="M11 12l2 2 2-2"/>',
+  export_blog_posts:             '<path d="M3 1h8l2 2v12H3z"/><path d="M5 5h6M5 8h6M5 11h4"/>',
+  get_store_marketing_setup:     '<path d="M2 9l10-5v9z"/><path d="M5 7v4l2 2"/><circle cx="13" cy="3" r="1.5"/>',
 };
 
 const tools = [
@@ -51,6 +55,10 @@ const tools = [
   { name: 'download_media_archive',        descEs: 'zip de imágenes',               descEn: 'image zip archive' },
   { name: 'suggest_alternative_platforms', descEs: 'plataformas para migrar',       descEn: 'migration platforms' },
   { name: 'validate_komercia_apis',        descEs: 'health check de api',           descEn: 'api health check' },
+  { name: 'lookup_komercia_store',         descEs: 'busca cualquier tienda',        descEn: 'find any storefront' },
+  { name: 'export_store_snapshot',         descEs: 'backup total · 10 endpoints',   descEn: 'full backup · 10 endpoints' },
+  { name: 'export_blog_posts',             descEs: 'posts en json o markdown',      descEn: 'posts as json or markdown' },
+  { name: 'get_store_marketing_setup',     descEs: 'ga · gtm · pixel · ids',        descEn: 'ga · gtm · pixel · ids' },
 ];
 
 const visibleCount = 6;
@@ -281,7 +289,7 @@ const installMethods: InstallMethod[] = [
         </div>
 
         <ul class="trust">
-          <li><span class="dot">●</span> <span data-t-es="11 herramientas" data-t-en="11 tools">11 herramientas</span></li>
+          <li><span class="dot">●</span> <span data-t-es="15 herramientas" data-t-en="15 tools">15 herramientas</span></li>
           <li><span class="dot">●</span> <span data-t-es="Solo lectura" data-t-en="Read-only">Solo lectura</span></li>
           <li><span class="dot">●</span> <span data-t-es="Open source" data-t-en="Open source">Open source</span></li>
         </ul>
@@ -293,7 +301,7 @@ const installMethods: InstallMethod[] = [
       <section id="features" class="block">
         <div class="block-header">
           <h2 class="h2" data-t-es="&gt; herramientas" data-t-en="&gt; features">&gt; herramientas</h2>
-          <p class="block-hint" data-scramble data-t-es="11 herramientas MCP. Todas de solo lectura." data-t-en="11 MCP tools. All read-only.">11 herramientas MCP. Todas de solo lectura.</p>
+          <p class="block-hint" data-scramble data-t-es="15 herramientas MCP. Todas de solo lectura." data-t-en="15 MCP tools. All read-only.">15 herramientas MCP. Todas de solo lectura.</p>
         </div>
 
         <div class="grid" id="tools-grid">
@@ -306,7 +314,7 @@ const installMethods: InstallMethod[] = [
           ))}
         </div>
 
-        <button type="button" id="toggle-tools" class="link-arrow-btn" aria-expanded="false" aria-controls="tools-grid" data-t-es="ver las 5 restantes →" data-t-en="see the remaining 5 →">ver las 5 restantes →</button>
+        <button type="button" id="toggle-tools" class="link-arrow-btn" aria-expanded="false" aria-controls="tools-grid" data-t-es="ver las 9 restantes →" data-t-en="see the remaining 9 →">ver las 9 restantes →</button>
       </section>
 
       <div class="divider"></div>
@@ -1799,8 +1807,8 @@ const installMethods: InstallMethod[] = [
           toolsToggle.setAttribute('data-t-es', 'ocultar herramientas ↑');
           toolsToggle.setAttribute('data-t-en', 'hide tools ↑');
         } else {
-          toolsToggle.setAttribute('data-t-es', 'ver las 5 restantes →');
-          toolsToggle.setAttribute('data-t-en', 'see the remaining 5 →');
+          toolsToggle.setAttribute('data-t-es', 'ver las 9 restantes →');
+          toolsToggle.setAttribute('data-t-en', 'see the remaining 9 →');
         }
         applyLang(current);
       });

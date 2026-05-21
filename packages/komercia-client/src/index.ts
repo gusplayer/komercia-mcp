@@ -49,5 +49,37 @@ export type {
   LaravelTokenResponse,
   AuthResourceConfig,
 } from './resources/auth.resource.js';
+export { StorefrontPublicResource } from './resources/storefront-public.resource.js';
+export type {
+  BlogListParams,
+  BlogListResult,
+  KomerciaBlogPost,
+  KomerciaDiscount,
+  KomerciaEntity,
+  KomerciaGeolocation,
+  KomerciaMarketingApis,
+  KomerciaPolicies,
+  KomerciaProductCategory,
+  KomerciaProductSubcategory,
+  KomerciaStoreLogo,
+  KomerciaTemplateLookup,
+  KomerciaWhatsappConfig,
+} from './resources/storefront-public.resource.js';
 
-export { toProduct, toOrder, toCustomer, toCategory } from './adapters.js';
+export {
+  toProduct,
+  toOrder,
+  toCustomer,
+  toCategory,
+  toBlogPost,
+  toStoreCategoryTree,
+  toStoreDiscount,
+  toStoreEntity,
+  toStoreLocation,
+  toStoreLogos,
+  toStoreMarketingApis,
+  toStorePolicies,
+  toStoreSubcategory,
+  toStoreTemplateLookup,
+  toStoreWhatsappConfig,
+} from './adapters.js';

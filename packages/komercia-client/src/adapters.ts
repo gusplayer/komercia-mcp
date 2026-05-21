@@ -4,10 +4,35 @@ import type { KomerciaCustomer } from "./resources/customers.resource.js";
 import type { KomerciaOrder } from "./resources/orders.resource.js";
 import type { KomerciaProduct } from "./resources/products.resource.js";
 import type {
+  KomerciaBlogPost,
+  KomerciaDiscount,
+  KomerciaEntity,
+  KomerciaGeolocation,
+  KomerciaMarketingApis,
+  KomerciaPolicies,
+  KomerciaProductCategory,
+  KomerciaProductSubcategory,
+  KomerciaStoreLogo,
+  KomerciaTemplateLookup,
+  KomerciaWhatsappConfig,
+} from "./resources/storefront-public.resource.js";
+import type {
+  BlogPost,
   Category,
   Customer,
   Order,
   Product,
+  StoreCategoryTree,
+  StoreDiscount,
+  StoreEntity,
+  StoreLocation,
+  StoreLogos,
+  StoreMarketingApis,
+  StorePolicies,
+  StoreSubcategory,
+  StoreTemplateLookup,
+  StoreWhatsappConfig,
+  StoreWhatsappField,
 } from "@komercia-mcp/shared";
 
 // Adapters bridge between Komercia's Spanish API field names and the
@@ -132,5 +157,253 @@ export function toCategory(k: KomerciaCategory): Category {
     slug: k.slug ?? String(k.id).toLowerCase(),
     parent_id: k.padre_id != null ? String(k.padre_id) : null,
     active: k.activo !== false,
+  };
+}
+
+// ---------------------------------------------------------------------------
+// Storefront-public adapters
+// Missing/null Komercia fields → `null` on the canonical type (matches the
+// `toProduct` convention). Optional canonical fields are omitted entirely
+// rather than set to `undefined` so `exactOptionalPropertyTypes` is happy.
+// ---------------------------------------------------------------------------
+
+export function toStoreTemplateLookup(k: KomerciaTemplateLookup): StoreTemplateLookup {
+  const domainRaw = k.domain;
+  const customDomain = typeof domainRaw === "string" && domainRaw.length > 0
+    ? domainRaw
+    : null;
+
+  let templateNumber: number | null = null;
+  if (typeof k.templateNumber === "number") {
+    templateNumber = k.templateNumber;
+  } else if (typeof k.templateNumber === "string") {
+    const parsed = Number.parseInt(k.templateNumber, 10);
+    templateNumber = Number.isFinite(parsed) ? parsed : null;
+  }
+
+  return {
+    store_id: String(k.storeId),
+    subdomain: k.subdomain ?? "",
+    custom_domain: customDomain,
+    template_number: templateNumber,
+    active: k.active === true,
+    is_main: k.isMain === true,
+  };
+}
+
+export function toStoreLogos(k: KomerciaStoreLogo | null): StoreLogos {
+  if (k === null) return {};
+  const square = typeof k.logo === "string" && k.logo.length > 0 ? k.logo : undefined;
+  // Komercia currently only exposes one logo URL on this endpoint.
+  // We surface it under `square` (the most common usage) and leave the
+  // other slots empty. Callers that need additional sizes can read the
+  // raw KomerciaStoreLogo directly.
+  const result: StoreLogos = {};
+  if (square !== undefined) result.square = square;
+  return result;
+}
+
+export function toStoreSubcategory(k: KomerciaProductSubcategory): StoreSubcategory {
+  return {
+    id: String(k.id),
+    name: k.nombreSubcategoria ?? String(k.id),
+    category_id: k.categoria != null ? String(k.categoria) : "",
+    image_url: typeof k.imagenCloudinary === "string" ? k.imagenCloudinary : null,
+  };
+}
+
+/**
+ * Assemble the canonical category tree from the two flat Komercia lists.
+ * Subcategories whose parent does not appear in `categories` are dropped
+ * (Komercia occasionally leaves orphan subcategories after manual edits).
+ */
+export function toStoreCategoryTree(
+  categories: KomerciaProductCategory[],
+  subcategories: KomerciaProductSubcategory[],
+): StoreCategoryTree[] {
+  const grouped = new Map<string, StoreSubcategory[]>();
+  for (const raw of subcategories) {
+    if (raw.categoria == null) continue;
+    const parentId = String(raw.categoria);
+    const list = grouped.get(parentId) ?? [];
+    list.push(toStoreSubcategory(raw));
+    grouped.set(parentId, list);
+  }
+
+  return categories.map((c) => {
+    const id = String(c.id);
+    return {
+      id,
+      name: c.nombreCategoriaProducto ?? id,
+      order: typeof c.orden === "number" ? c.orden : 0,
+      image_url: typeof c.imagenCloudinary === "string" ? c.imagenCloudinary : null,
+      subcategories: grouped.get(id) ?? [],
+    };
+  });
+}
+
+export function toStoreLocation(k: KomerciaGeolocation): StoreLocation {
+  return {
+    id: String(k.id),
+    name: k.nombreSede ?? String(k.id),
+    address: k.direccion ?? "",
+    city: k.ciudad != null ? String(k.ciudad) : null,
+    phone: typeof k.telefono === "string" ? k.telefono : null,
+    latitude: typeof k.latitud === "number" ? k.latitud : null,
+    longitude: typeof k.longitud === "number" ? k.longitud : null,
+    schedule: typeof k.horario === "string" ? k.horario : null,
+  };
+}
+
+export function toStorePolicies(k: KomerciaPolicies | null): StorePolicies {
+  if (k === null) {
+    return {
+      shipping: null,
+      payments: null,
+      returns: null,
+      warranty: null,
+      privacy: null,
+    };
+  }
+  const pick = (key: string): string | null => {
+    const value = k[key];
+    return typeof value === "string" && value.length > 0 ? value : null;
+  };
+  return {
+    shipping: pick("envios"),
+    payments: pick("pagos"),
+    returns: pick("devoluciones"),
+    warranty: pick("garantia"),
+    privacy: pick("privacidad"),
+  };
+}
+
+export function toStoreEntity(k: KomerciaEntity): StoreEntity {
+  return {
+    id: String(k.id),
+    name: k.nombre ?? String(k.id),
+    tax_id: typeof k.identificacion === "string" ? k.identificacion : null,
+    country: typeof k.pais === "string" ? k.pais : null,
+    address: typeof k.direccion === "string" ? k.direccion : null,
+  };
+}
+
+export function toStoreWhatsappConfig(k: KomerciaWhatsappConfig | null): StoreWhatsappConfig {
+  if (k === null) return {};
+
+  const result: StoreWhatsappConfig = {};
+  if (k.id !== undefined) result.id = String(k.id);
+  if (typeof k.numero === "string") result.number = k.numero;
+  if (typeof k.textoBoton === "string") result.button_text = k.textoBoton;
+  if (typeof k.habilitado === "boolean") result.enabled = k.habilitado;
+
+  const fields = parseWhatsappFields(k.configuration);
+  if (fields !== null) result.fields = fields;
+
+  return result;
+}
+
+function parseWhatsappFields(raw: unknown): StoreWhatsappField[] | null {
+  let entries: unknown;
+  if (typeof raw === "string") {
+    try {
+      entries = JSON.parse(raw);
+    } catch {
+      return null;
+    }
+  } else {
+    entries = raw;
+  }
+  if (!Array.isArray(entries)) return null;
+
+  const fields: StoreWhatsappField[] = [];
+  for (const item of entries) {
+    if (item === null || typeof item !== "object") continue;
+    const obj = item as Record<string, unknown>;
+    const id = obj["id"];
+    const label = obj["textInput"];
+    const type = obj["type"];
+    const required = obj["requerid"]; // sic — Komercia typo preserved on the wire
+    fields.push({
+      id: typeof id === "number" ? id : Number(id ?? 0),
+      label: typeof label === "string" ? label : "",
+      type: typeof type === "string" ? type : "text",
+      required: required === true,
+    });
+  }
+  return fields;
+}
+
+export function toStoreDiscount(k: KomerciaDiscount): StoreDiscount {
+  let priceRanges: unknown = k.rangos_precios;
+  if (typeof priceRanges === "string") {
+    try {
+      priceRanges = JSON.parse(priceRanges);
+    } catch {
+      // Leave as the original string — callers can decide what to do.
+    }
+  }
+
+  return {
+    id: String(k.id),
+    name: k.nombre ?? String(k.id),
+    type: typeof k.tipo === "number" ? k.tipo : 0,
+    percentage: typeof k.porcentaje_descuento === "number" ? k.porcentaje_descuento : null,
+    amount: typeof k.valor_descuento === "number" ? k.valor_descuento : null,
+    product_quantity: typeof k.cantidad_productos === "number" ? k.cantidad_productos : null,
+    price_ranges: priceRanges,
+    active: k.estado === 1,
+    created_at: typeof k.created_at === "string" ? k.created_at : null,
+    updated_at: typeof k.updated_at === "string" ? k.updated_at : null,
+  };
+}
+
+export function toStoreMarketingApis(k: KomerciaMarketingApis | null): StoreMarketingApis {
+  if (k === null) return {};
+  const result: StoreMarketingApis = {};
+  if (typeof k.analytics === "string" && k.analytics.length > 0) {
+    result.google_analytics_id = k.analytics;
+  }
+  if (typeof k.tag_manager === "string" && k.tag_manager.length > 0) {
+    result.gtm_id = k.tag_manager;
+  }
+  if (typeof k.pixel_facebook === "string" && k.pixel_facebook.length > 0) {
+    result.facebook_pixel_id = k.pixel_facebook;
+  }
+  if (typeof k.facebook_chat === "string" && k.facebook_chat.length > 0) {
+    result.facebook_chat_id = k.facebook_chat;
+  }
+  if (typeof k.facebook === "string" && k.facebook.length > 0) {
+    result.facebook_app_id = k.facebook;
+  }
+  if (typeof k.google_merchant === "string" && k.google_merchant.length > 0) {
+    result.google_merchant_id = k.google_merchant;
+  }
+  if (typeof k.mercadolibre === "string" && k.mercadolibre.length > 0) {
+    result.mercadolibre_id = k.mercadolibre;
+  }
+  if (typeof k.tidio_user === "string" && k.tidio_user.length > 0) {
+    result.tidio_user_id = k.tidio_user;
+  }
+  return result;
+}
+
+export function toBlogPost(k: KomerciaBlogPost): BlogPost {
+  return {
+    id: String(k.id),
+    title: k.titulo ?? "",
+    slug: k.slug ?? String(k.id),
+    excerpt: typeof k.resumen === "string" && k.resumen.length > 0 ? k.resumen : null,
+    body: typeof k.contenido === "string" && k.contenido.length > 0 ? k.contenido : null,
+    author: typeof k.autor === "string" && k.autor.length > 0 ? k.autor : null,
+    cover_image_url:
+      typeof k.imagen_principal_url === "string" && k.imagen_principal_url.length > 0
+        ? k.imagen_principal_url
+        : null,
+    published: k.estado === 1,
+    // Komercia only exposes created_at / updated_at — we treat created_at as
+    // the publish date, matching what the storefront actually renders.
+    published_at: typeof k.created_at === "string" ? k.created_at : null,
+    updated_at: typeof k.updated_at === "string" ? k.updated_at : null,
   };
 }
