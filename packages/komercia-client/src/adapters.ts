@@ -40,8 +40,72 @@ import type {
 // canonical English types used throughout the MCP layer.
 // All fields marked TODO will be verified/corrected after discovery runs.
 
+interface VariantCombination {
+  precio?: unknown;
+  estado?: unknown;
+  unidades?: unknown;
+  sku?: unknown;
+  combinacion?: unknown;
+}
+
+/**
+ * Komercia merchants that sell apparel/footwear/etc. set `con_variante: 1`
+ * and keep the top-level `precio` at 0; the real prices live INSIDE the
+ * variant combinations object, which itself is a JSON-encoded STRING the
+ * API returns. Both Node `/products/public/paged` and Laravel
+ * `/api/admin/productos` expose this shape.
+ *
+ * Returns the minimum price across active variants (most representative
+ * "from" price), or null if no variant price can be extracted.
+ */
+function extractVariantPrice(raw: unknown): {
+  price: number;
+  stockSum: number;
+  skuFromVariant: string | null;
+} | null {
+  // The `variantes` field can be a single object (Node paged) or a list
+  // (Laravel admin). Normalise to an array.
+  const variantsCandidate = Array.isArray(raw) ? raw : raw !== null && typeof raw === "object" ? [raw] : [];
+  if (variantsCandidate.length === 0) return null;
+
+  let minPrice = Infinity;
+  let stockSum = 0;
+  let firstSku: string | null = null;
+
+  for (const variant of variantsCandidate) {
+    if (variant === null || typeof variant !== "object") continue;
+    const combosOuter = (variant as Record<string, unknown>)["combinaciones"];
+    const outerList = Array.isArray(combosOuter) ? combosOuter : [];
+    for (const outer of outerList) {
+      if (outer === null || typeof outer !== "object") continue;
+      const inner = (outer as Record<string, unknown>)["combinaciones"];
+      let parsed: unknown;
+      if (typeof inner === "string") {
+        try { parsed = JSON.parse(inner); } catch { continue; }
+      } else {
+        parsed = inner;
+      }
+      if (!Array.isArray(parsed)) continue;
+      for (const combo of parsed as VariantCombination[]) {
+        if (combo.estado === false) continue;
+        const p = combo.precio;
+        if (typeof p === "number" && p > 0 && p < minPrice) minPrice = p;
+        const u = combo.unidades;
+        if (typeof u === "number") stockSum += u;
+        else if (typeof u === "string" && /^\d+$/.test(u)) stockSum += Number(u);
+        if (firstSku === null && typeof combo.sku === "string" && combo.sku.length > 0) {
+          firstSku = combo.sku;
+        }
+      }
+    }
+  }
+
+  if (minPrice === Infinity) return null;
+  return { price: minPrice, stockSum, skuFromVariant: firstSku };
+}
+
 export function toProduct(k: KomerciaProduct): Product {
-  const sku = typeof k["sku"] === "string" ? k["sku"] : null;
+  let sku = typeof k["sku"] === "string" ? k["sku"] : null;
 
   // Category id can come from `categoria_id` (Node) or
   // `categoria_producto.id` (Laravel fallback).
@@ -83,6 +147,21 @@ export function toProduct(k: KomerciaProduct): Product {
     if (typeof inv === "number") stock = inv;
   }
 
+  // Variant-based pricing: when con_variante=1 the top-level precio is
+  // typically 0 — pull the real price (min across active variants) from
+  // the variants combinations payload.
+  let price = k.precio;
+  const conVariante = k["con_variante"];
+  const isVariantProduct = conVariante === 1 || conVariante === true;
+  if (isVariantProduct && price === 0) {
+    const variantInfo = extractVariantPrice(k["variantes"]);
+    if (variantInfo !== null) {
+      price = variantInfo.price;
+      if (stock === 0) stock = variantInfo.stockSum;
+      if (sku === null && variantInfo.skuFromVariant !== null) sku = variantInfo.skuFromVariant;
+    }
+  }
+
   const createdAt =
     typeof k["created_at"] === "string"
       ? k["created_at"]
@@ -94,7 +173,7 @@ export function toProduct(k: KomerciaProduct): Product {
     id: String(k.id),
     name: k.nombre,
     sku,
-    price: k.precio,
+    price,
     compare_at_price: null,
     stock,
     category_id: categoryId,
@@ -448,7 +527,7 @@ export function toBlogPost(k: KomerciaBlogPost): BlogPost {
  * `active` is always `true` because the resource hardcodes `active=1`.
  */
 export function toPublicProduct(k: KomerciaPublicProduct): Product {
-  const sku =
+  let sku =
     typeof k.sku === "string" && k.sku.length > 0 ? k.sku : null;
   const images: string[] = [];
   if (typeof k.foto_cloudinary === "string" && k.foto_cloudinary.length > 0) {
@@ -457,13 +536,24 @@ export function toPublicProduct(k: KomerciaPublicProduct): Product {
     images.push(k.foto);
   }
 
+  let price = k.precio;
+  let stock = typeof k.stock === "number" ? k.stock : 0;
+  if (k.con_variante === 1 && price === 0) {
+    const variantInfo = extractVariantPrice(k.variantes);
+    if (variantInfo !== null) {
+      price = variantInfo.price;
+      if (stock === 0) stock = variantInfo.stockSum;
+      if (sku === null && variantInfo.skuFromVariant !== null) sku = variantInfo.skuFromVariant;
+    }
+  }
+
   return {
     id: String(k.id),
     name: k.nombre,
     sku,
-    price: k.precio,
+    price,
     compare_at_price: null,
-    stock: typeof k.stock === "number" ? k.stock : 0,
+    stock,
     category_id: null,
     images,
     active: true,
