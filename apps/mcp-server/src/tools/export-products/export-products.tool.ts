@@ -1,4 +1,4 @@
-import { KomerciaClient, toProduct } from '@komercia-mcp/komercia-client';
+import { KomerciaClient, toProduct, toPublicProduct } from '@komercia-mcp/komercia-client';
 import { Injectable, OnModuleInit } from '@nestjs/common';
 
 import { KomerciaSessionService } from '../../auth/komercia-session.service.js';
@@ -178,21 +178,42 @@ export class ExportProductsTool implements ITool, OnModuleInit {
         storeId: merchantContext.storeId,
       });
 
-      // Node `filter-products` is the preferred path (richer fields, native
-      // pagination) but 500s for some stores — Komercia bug observed across
-      // all page sizes for at least store 18173. We fall back to Laravel's
-      // `/api/admin/productos` which returns the entire catalogue at once.
+      // Fallback chain:
+      //   1. Node `filter-products` (richest fields, native pagination) —
+      //      500s for some stores (Komercia bug, all page sizes).
+      //   2. Laravel `/api/admin/productos` (full catalogue including drafts).
+      //   3. Public storefront `products/public/paged` (active products only,
+      //      no merchant scopes — works even when Laravel auth is degraded).
       let rawProducts;
+      let usedPublicFallback = false;
       try {
         rawProducts = await client.products.exportPaged({ limit: PAGE_SIZE });
       } catch {
-        rawProducts = await client.products.listAllFromLaravel();
+        try {
+          rawProducts = await client.products.listAllFromLaravel();
+        } catch {
+          rawProducts = null;
+        }
       }
-      const allProducts: Product[] = rawProducts
-        .map(toProduct)
-        .filter((p) =>
-          args.category_id !== undefined ? p.category_id === args.category_id : true,
+
+      let allProducts: Product[];
+      if (rawProducts !== null) {
+        allProducts = rawProducts
+          .map(toProduct)
+          .filter((p) =>
+            args.category_id !== undefined ? p.category_id === args.category_id : true,
+          );
+      } else {
+        // Public endpoint paginates — fetch pages until total is reached.
+        usedPublicFallback = true;
+        const publicProducts = await this.fetchAllPublicProducts(
+          client,
+          merchantContext.storeId,
         );
+        allProducts = publicProducts.map(toPublicProduct);
+        // category_id filter cannot be applied here (the public endpoint
+        // exposes category NAME, not id — adapter sets category_id to null).
+      }
 
       const total = allProducts.length;
       const displayProducts = allProducts.slice(0, DISPLAY_LIMIT);
@@ -200,6 +221,9 @@ export class ExportProductsTool implements ITool, OnModuleInit {
         total > DISPLAY_LIMIT
           ? `\n\n_Showing ${String(DISPLAY_LIMIT)} of ${String(total)} products. Use category_id to filter or ask for a specific page._`
           : '';
+      const publicFallbackNote = usedPublicFallback
+        ? '\n\n_Note: served from the public storefront endpoint — only active products are included; drafts and unpublished items are not exposed by this endpoint._'
+        : '';
 
       let output: string;
       let prefix = '';
@@ -208,22 +232,22 @@ export class ExportProductsTool implements ITool, OnModuleInit {
         case 'json':
           output = productsToJson(displayProducts, total);
           prefix = `**Products Export (JSON) — ${String(total)} total**\n\n\`\`\`json\n`;
-          output = prefix + output + '\n```' + truncationNote;
+          output = prefix + output + '\n```' + truncationNote + publicFallbackNote;
           break;
 
         case 'csv':
           output = productsToCsv(displayProducts);
-          output = `**Products Export (CSV) — ${String(total)} total**\n\n\`\`\`csv\n${output}\n\`\`\`` + truncationNote;
+          output = `**Products Export (CSV) — ${String(total)} total**\n\n\`\`\`csv\n${output}\n\`\`\`` + truncationNote + publicFallbackNote;
           break;
 
         case 'shopify':
           output = productsToShopifyCsv(displayProducts);
-          output = `**Products Export (Shopify CSV) — ${String(total)} total**\n\nImport this file at: Shopify Admin → Products → Import\n\n\`\`\`csv\n${output}\n\`\`\`` + truncationNote;
+          output = `**Products Export (Shopify CSV) — ${String(total)} total**\n\nImport this file at: Shopify Admin → Products → Import\n\n\`\`\`csv\n${output}\n\`\`\`` + truncationNote + publicFallbackNote;
           break;
 
         case 'woocommerce':
           output = productsToWooCommerceCsv(displayProducts);
-          output = `**Products Export (WooCommerce CSV) — ${String(total)} total**\n\nImport via: WooCommerce → Products → Import\n\n\`\`\`csv\n${output}\n\`\`\`` + truncationNote;
+          output = `**Products Export (WooCommerce CSV) — ${String(total)} total**\n\nImport via: WooCommerce → Products → Import\n\n\`\`\`csv\n${output}\n\`\`\`` + truncationNote + publicFallbackNote;
           break;
       }
 
@@ -239,5 +263,34 @@ export class ExportProductsTool implements ITool, OnModuleInit {
         ],
       };
     }
+  }
+
+  /**
+   * Paginate through the public storefront endpoint until the full catalogue
+   * is collected. Used only as the third fallback when both authenticated
+   * paths fail — the public endpoint always works but exposes active items only.
+   */
+  private async fetchAllPublicProducts(
+    client: KomerciaClient,
+    storeId: string,
+  ): Promise<Awaited<ReturnType<KomerciaClient['storefrontPublic']['listPublicProducts']>>['publicProductList']> {
+    const PUBLIC_PAGE_SIZE = 20;
+    const MAX_PAGES = 50; // safety cap (~1000 products)
+    const accumulated: Awaited<ReturnType<KomerciaClient['storefrontPublic']['listPublicProducts']>>['publicProductList'] = [];
+
+    for (let page = 1; page <= MAX_PAGES; page++) {
+      const r = await client.storefrontPublic.listPublicProducts(storeId, {
+        page,
+        limit: PUBLIC_PAGE_SIZE,
+      });
+      accumulated.push(...r.publicProductList);
+      if (
+        r.publicProductList.length < PUBLIC_PAGE_SIZE ||
+        accumulated.length >= r.count
+      ) {
+        break;
+      }
+    }
+    return accumulated;
   }
 }

@@ -1,6 +1,6 @@
 # Tools Catalog
 
-All 15 tools exposed by the MCP server. Tools marked **stub** return a placeholder response — the underlying Komercia API either does not support the operation or is not yet implemented.
+All 16 tools exposed by the MCP server. Tools marked **stub** return a placeholder response — the underlying Komercia API either does not support the operation or is not yet implemented.
 
 ---
 
@@ -287,3 +287,32 @@ Includes:
 - "What analytics IDs does my store have?"
 - "Give me my Facebook Pixel ID"
 - "Export the marketing setup so I can recreate it on Shopify"
+
+---
+
+## `browse_komercia_store_products`
+
+**Backend:** Node (public storefront)
+**Status:** live
+
+Lists PUBLIC products of any Komercia storefront — accepts a subdomain (`altatekmarket`), custom domain (`altatekmarket.com`), or numeric storeId. **No merchant authentication required.** Returns only active (published) products; drafts and inactive items are not exposed. Useful for competitor research, price comparisons, or browsing any Komercia storefront. Falls back to this endpoint internally when `export_products` cannot reach Node or Laravel.
+
+**Parameters:**
+
+| Name | Type | Required | Description |
+| --- | --- | --- | --- |
+| `target` | string | yes | Subdomain, custom domain, full URL, or numeric storeId. |
+| `page` | integer | no | Page number (default `1`). |
+| `limit` | integer | no | Products per page (default `20`, max `50`). |
+| `search` | string | no | Filter products by name substring. |
+| `category_id` | string | no | Filter by category id. |
+| `subcategory_id` | string | no | Filter by subcategory id. |
+| `free_shipping_only` | boolean | no | Only free-shipping products. |
+| `min_price` | number | no | Minimum price (inclusive). |
+| `max_price` | number | no | Maximum price (inclusive). |
+| `sort` | enum | no | `price_asc`, `price_desc`, `alphabetic`, `top_sales`, `favorite`. |
+
+**Example prompts:**
+- "List published products from altatekmarket.com"
+- "What does store 18173 sell under $1.000.000?"
+- "Browse Macbooks from altatekmarket sorted by price"

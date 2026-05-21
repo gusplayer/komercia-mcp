@@ -61,9 +61,12 @@ export type {
   KomerciaPolicies,
   KomerciaProductCategory,
   KomerciaProductSubcategory,
+  KomerciaPublicProduct,
+  KomerciaPublicProductsResponse,
   KomerciaStoreLogo,
   KomerciaTemplateLookup,
   KomerciaWhatsappConfig,
+  PublicProductsParams,
 } from './resources/storefront-public.resource.js';
 
 export {
@@ -72,6 +75,7 @@ export {
   toCustomer,
   toCategory,
   toBlogPost,
+  toPublicProduct,
   toStoreCategoryTree,
   toStoreDiscount,
   toStoreEntity,

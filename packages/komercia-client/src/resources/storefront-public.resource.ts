@@ -154,6 +154,66 @@ export interface BlogListResult {
   count: number;
 }
 
+export interface KomerciaPublicProduct {
+  id: number | string;
+  nombre: string;
+  slug: string;
+  precio: number;
+  stock?: number;
+  foto?: string;
+  foto_cloudinary?: string;
+  sku?: string | null;
+  marca?: string | null;
+  descripcion?: string | null;
+  categoria?: string;
+  subcategoria?: number | string | null;
+  envio_gratis?: number;
+  con_variante?: number;
+  promocion_valor?: number | null;
+  tag_promocion?: string | null;
+  variantes?: unknown;
+  tags?: unknown[];
+  [key: string]: unknown;
+}
+
+interface KomerciaPublicProductsPayload {
+  publicProductList?: KomerciaPublicProduct[];
+  page?: number;
+  limit?: number;
+  count?: number;
+  priceLimit?: number | null;
+  priceMinimum?: number | null;
+  [key: string]: unknown;
+}
+
+export interface KomerciaPublicProductsResponse {
+  publicProductList: KomerciaPublicProduct[];
+  page: number;
+  limit: number;
+  count: number;
+  priceLimit: number | null;
+  priceMinimum: number | null;
+}
+
+export interface PublicProductsParams {
+  page?: number;
+  limit?: number;
+  name?: string;
+  category?: string | number;
+  subcategory?: string | number;
+  promotion?: boolean;
+  minPrice?: number;
+  maxPrice?: number;
+  freeShipping?: boolean;
+  tag?: string;
+  variants?: boolean;
+  alphabetic?: boolean;
+  favorite?: boolean;
+  topSales?: boolean;
+  price?: 'asc' | 'desc';
+  order?: string;
+}
+
 /**
  * StorefrontPublicResource — Komercia NodeJS public routes.
  *
@@ -329,6 +389,48 @@ export class StorefrontPublicResource {
     );
     return response.data ?? null;
   }
+
+  /**
+   * Public, published-only product listing for any storefront.
+   * GET /api/v1/products/public/paged?active=1&storeId=...&page=...&limit=...
+   *
+   * `active=1` is hardcoded — the endpoint returns 204 without it. Drafts and
+   * unpublished products are NOT included. For the full catalogue use the
+   * merchant-authenticated `filter-products` (Node) or `/api/admin/productos`
+   * (Laravel) endpoints.
+   */
+  async listPublicProducts(
+    storeId: string,
+    params?: PublicProductsParams,
+  ): Promise<KomerciaPublicProductsResponse> {
+    const query = buildPublicProductsQuery(storeId, params);
+    const response = await this.nodeHttp.get<
+      ApiEnvelope<KomerciaPublicProductsPayload | null>
+    >(`/api/v1/products/public/paged?${query}`, {
+      apiKeyHeader: this.publicRoutesKey,
+    });
+
+    const payload = response.data;
+    if (payload === null) {
+      return {
+        publicProductList: [],
+        page: params?.page ?? 1,
+        limit: params?.limit ?? 0,
+        count: 0,
+        priceLimit: null,
+        priceMinimum: null,
+      };
+    }
+    return {
+      publicProductList: payload.publicProductList ?? [],
+      page: payload.page ?? params?.page ?? 1,
+      limit: payload.limit ?? params?.limit ?? 0,
+      count: payload.count ?? 0,
+      priceLimit: typeof payload.priceLimit === 'number' ? payload.priceLimit : null,
+      priceMinimum:
+        typeof payload.priceMinimum === 'number' ? payload.priceMinimum : null,
+    };
+  }
 }
 
 function buildBlogQuery(params?: BlogListParams): string {
@@ -338,4 +440,28 @@ function buildBlogQuery(params?: BlogListParams): string {
   if (params.limit !== undefined) parts.push(`limit=${String(params.limit)}`);
   if (params.title !== undefined) parts.push(`title=${encodeURIComponent(params.title)}`);
   return parts.length > 0 ? `?${parts.join('&')}` : '';
+}
+
+function buildPublicProductsQuery(storeId: string, params?: PublicProductsParams): string {
+  // active=1 is required — the endpoint returns 204 without it.
+  const parts: string[] = ['active=1', `storeId=${encodeURIComponent(storeId)}`];
+  if (params === undefined) return parts.join('&');
+
+  if (params.page !== undefined) parts.push(`page=${String(params.page)}`);
+  if (params.limit !== undefined) parts.push(`limit=${String(params.limit)}`);
+  if (params.name !== undefined) parts.push(`name=${encodeURIComponent(params.name)}`);
+  if (params.category !== undefined) parts.push(`category=${encodeURIComponent(String(params.category))}`);
+  if (params.subcategory !== undefined) parts.push(`subcategory=${encodeURIComponent(String(params.subcategory))}`);
+  if (params.promotion !== undefined) parts.push(`promotion=${params.promotion ? '1' : '0'}`);
+  if (params.minPrice !== undefined) parts.push(`min-price=${String(params.minPrice)}`);
+  if (params.maxPrice !== undefined) parts.push(`max-price=${String(params.maxPrice)}`);
+  if (params.freeShipping !== undefined) parts.push(`freeShipping=${params.freeShipping ? '1' : '0'}`);
+  if (params.tag !== undefined) parts.push(`tag=${encodeURIComponent(params.tag)}`);
+  if (params.variants !== undefined) parts.push(`variants=${params.variants ? '1' : '0'}`);
+  if (params.alphabetic !== undefined) parts.push(`alphabetic=${params.alphabetic ? '1' : '0'}`);
+  if (params.favorite !== undefined) parts.push(`favorite=${params.favorite ? '1' : '0'}`);
+  if (params.topSales !== undefined) parts.push(`top-sales=${params.topSales ? '1' : '0'}`);
+  if (params.price !== undefined) parts.push(`price=${params.price}`);
+  if (params.order !== undefined) parts.push(`order=${encodeURIComponent(params.order)}`);
+  return parts.join('&');
 }

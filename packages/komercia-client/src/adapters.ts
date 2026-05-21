@@ -12,6 +12,7 @@ import type {
   KomerciaPolicies,
   KomerciaProductCategory,
   KomerciaProductSubcategory,
+  KomerciaPublicProduct,
   KomerciaStoreLogo,
   KomerciaTemplateLookup,
   KomerciaWhatsappConfig,
@@ -405,5 +406,39 @@ export function toBlogPost(k: KomerciaBlogPost): BlogPost {
     // the publish date, matching what the storefront actually renders.
     published_at: typeof k.created_at === "string" ? k.created_at : null,
     updated_at: typeof k.updated_at === "string" ? k.updated_at : null,
+  };
+}
+
+/**
+ * Adapt a Komercia public-paged product into the canonical Product.
+ *
+ * The /products/public/paged endpoint exposes the `categoria` NAME (not id),
+ * `subcategoria` as the subcategory id, and lacks `created_at` / `updated_at`.
+ * We set `category_id` to `null` rather than guessing — callers needing
+ * category IDs should hit the merchant-authenticated endpoints.
+ * `active` is always `true` because the resource hardcodes `active=1`.
+ */
+export function toPublicProduct(k: KomerciaPublicProduct): Product {
+  const sku =
+    typeof k.sku === "string" && k.sku.length > 0 ? k.sku : null;
+  const images: string[] = [];
+  if (typeof k.foto_cloudinary === "string" && k.foto_cloudinary.length > 0) {
+    images.push(k.foto_cloudinary);
+  } else if (typeof k.foto === "string" && k.foto.length > 0) {
+    images.push(k.foto);
+  }
+
+  return {
+    id: String(k.id),
+    name: k.nombre,
+    sku,
+    price: k.precio,
+    compare_at_price: null,
+    stock: typeof k.stock === "number" ? k.stock : 0,
+    category_id: null,
+    images,
+    active: true,
+    created_at: "",
+    updated_at: "",
   };
 }

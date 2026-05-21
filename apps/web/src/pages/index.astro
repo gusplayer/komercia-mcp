@@ -41,6 +41,7 @@ const icons: Record<string, string> = {
   export_store_snapshot:         '<path d="M2 3h12v10H2z"/><path d="M2 6h12"/><circle cx="4.5" cy="4.5" r="0.5"/><circle cx="6.5" cy="4.5" r="0.5"/><path d="M5 9h6M5 11h4"/><path d="M11 12l2 2 2-2"/>',
   export_blog_posts:             '<path d="M3 1h8l2 2v12H3z"/><path d="M5 5h6M5 8h6M5 11h4"/>',
   get_store_marketing_setup:     '<path d="M2 9l10-5v9z"/><path d="M5 7v4l2 2"/><circle cx="13" cy="3" r="1.5"/>',
+  browse_komercia_store_products:'<circle cx="6" cy="6" r="3"/><path d="M8 8l3 3"/><path d="M3 13h10"/><path d="M3 15h6"/>',
 };
 
 const tools = [
@@ -59,6 +60,7 @@ const tools = [
   { name: 'export_store_snapshot',         descEs: 'backup total · 10 endpoints',   descEn: 'full backup · 10 endpoints' },
   { name: 'export_blog_posts',             descEs: 'posts en json o markdown',      descEn: 'posts as json or markdown' },
   { name: 'get_store_marketing_setup',     descEs: 'ga · gtm · pixel · ids',        descEn: 'ga · gtm · pixel · ids' },
+  { name: 'browse_komercia_store_products',descEs: 'productos públicos de cualquier tienda', descEn: 'public products of any storefront' },
 ];
 
 const visibleCount = 6;
@@ -289,7 +291,7 @@ const installMethods: InstallMethod[] = [
         </div>
 
         <ul class="trust">
-          <li><span class="dot">●</span> <span data-t-es="15 herramientas" data-t-en="15 tools">15 herramientas</span></li>
+          <li><span class="dot">●</span> <span data-t-es="16 herramientas" data-t-en="16 tools">16 herramientas</span></li>
           <li><span class="dot">●</span> <span data-t-es="Solo lectura" data-t-en="Read-only">Solo lectura</span></li>
           <li><span class="dot">●</span> <span data-t-es="Open source" data-t-en="Open source">Open source</span></li>
         </ul>
@@ -301,7 +303,7 @@ const installMethods: InstallMethod[] = [
       <section id="features" class="block">
         <div class="block-header">
           <h2 class="h2" data-t-es="&gt; herramientas" data-t-en="&gt; features">&gt; herramientas</h2>
-          <p class="block-hint" data-scramble data-t-es="15 herramientas MCP. Todas de solo lectura." data-t-en="15 MCP tools. All read-only.">15 herramientas MCP. Todas de solo lectura.</p>
+          <p class="block-hint" data-scramble data-t-es="16 herramientas MCP. Todas de solo lectura." data-t-en="16 MCP tools. All read-only.">16 herramientas MCP. Todas de solo lectura.</p>
         </div>
 
         <div class="grid" id="tools-grid">
@@ -314,7 +316,7 @@ const installMethods: InstallMethod[] = [
           ))}
         </div>
 
-        <button type="button" id="toggle-tools" class="link-arrow-btn" aria-expanded="false" aria-controls="tools-grid" data-t-es="ver las 9 restantes →" data-t-en="see the remaining 9 →">ver las 9 restantes →</button>
+        <button type="button" id="toggle-tools" class="link-arrow-btn" aria-expanded="false" aria-controls="tools-grid" data-t-es="ver las 10 restantes →" data-t-en="see the remaining 10 →">ver las 10 restantes →</button>
       </section>
 
       <div class="divider"></div>
@@ -1807,8 +1809,8 @@ const installMethods: InstallMethod[] = [
           toolsToggle.setAttribute('data-t-es', 'ocultar herramientas ↑');
           toolsToggle.setAttribute('data-t-en', 'hide tools ↑');
         } else {
-          toolsToggle.setAttribute('data-t-es', 'ver las 9 restantes →');
-          toolsToggle.setAttribute('data-t-en', 'see the remaining 9 →');
+          toolsToggle.setAttribute('data-t-es', 'ver las 10 restantes →');
+          toolsToggle.setAttribute('data-t-en', 'see the remaining 10 →');
         }
         applyLang(current);
       });

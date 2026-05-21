@@ -7,6 +7,7 @@ import { AuthGuard } from '../auth/auth.guard.js';
 import { KomerciaSessionService } from '../auth/komercia-session.service.js';
 import { NodeTokenRefresher } from '../auth/node-token-refresher.service.js';
 import { SessionsController } from '../auth/sessions.controller.js';
+import { BrowseKomerciaStoreProductsTool } from '../tools/browse-komercia-store-products/browse-komercia-store-products.tool.js';
 import { DownloadMediaArchiveTool } from '../tools/download-media-archive/download-media-archive.tool.js';
 import { ExportBlogPostsTool } from '../tools/export-blog-posts/export-blog-posts.tool.js';
 import { ExportCategoriesTool } from '../tools/export-categories/export-categories.tool.js';
@@ -46,6 +47,7 @@ import { ValidateKomerciaApisTool } from '../tools/validate-komercia-apis/valida
     ExportStoreSnapshotTool,
     ExportBlogPostsTool,
     GetStoreMarketingSetupTool,
+    BrowseKomerciaStoreProductsTool,
   ],
   exports: [McpService, ToolRegistry, KomerciaSessionService, NodeTokenRefresher],
 })
