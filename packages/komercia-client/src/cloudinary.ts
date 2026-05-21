@@ -2,24 +2,26 @@
 // storefront applies (see utils/cloudinary.js + mixins/cloudinary.js in the
 // stores-templates-nuxt repo) so our adapters return image URLs that:
 //
-//   1. Hit Komercia's own CDN proxy (`img.komercia.store`) instead of
-//      Cloudinary directly — better caching, on the merchant's side.
-//   2. Carry the standard storefront transformations (dpr_auto, f_auto for
+//   1. Carry the standard storefront transformations (dpr_auto, f_auto for
 //      WebP/AVIF, fl_lossy, q_auto, c_crop+g_custom for focal-point cropping,
 //      h/w bounds, b_auto+c_pad background fill).
-//   3. Map the `sin_foto.jpeg` sentinel to `null` so callers know to render
+//   2. Map the `sin_foto.jpeg` sentinel to `null` so callers know to render
 //      a placeholder rather than a broken URL.
+//   3. Normalize older `komercia-stores.res.cloudinary.com` subdomain
+//      variants into the canonical `res.cloudinary.com/{account}/...` form.
+//
+// We keep the canonical Cloudinary host (`res.cloudinary.com`) — Komercia's
+// own `img.komercia.store` proxy is great for the storefront but is NOT a
+// well-known CDN, so sandboxed renderers (Claude.ai artifacts, ChatGPT
+// canvas, embeddable previews) often refuse to fetch from it. Cloudinary's
+// own host is universally whitelisted and serves the same transformations.
 //
 // Backwards-compatible: a raw URL that doesn't match the Cloudinary pattern
 // is returned unchanged; a missing/empty input returns `null`.
 
 const PLACEHOLDER_SENTINEL = 'sin_foto.jpeg';
-const PROXY_HOST = 'img.komercia.store';
-
-const CLOUDINARY_HOSTS = [
-  'res.cloudinary.com',
-  'komercia-stores.res.cloudinary.com',
-];
+const CLOUDINARY_HOST = 'res.cloudinary.com';
+const SUBDOMAIN_VARIANT = 'komercia-stores.res.cloudinary.com';
 
 const UPLOAD_MARKER = '/image/upload/';
 
@@ -61,25 +63,21 @@ export function buildKomerciaImageUrl(
 
   // Normalize the `komercia-stores.res.cloudinary.com` subdomain variant —
   // some older stores embed this host, in which case the path is missing
-  // the `/komercia-stores/` account prefix. Restore it for the proxy.
+  // the `/komercia-stores/` account prefix. Restore it.
   let normalized = trimmed;
-  const variantHost = 'https://komercia-stores.res.cloudinary.com/';
-  if (normalized.startsWith(variantHost)) {
-    normalized = `https://res.cloudinary.com/komercia-stores/${normalized.slice(variantHost.length)}`;
+  const variantHostPrefix = `https://${SUBDOMAIN_VARIANT}/`;
+  if (normalized.startsWith(variantHostPrefix)) {
+    normalized = `https://${CLOUDINARY_HOST}/komercia-stores/${normalized.slice(variantHostPrefix.length)}`;
   }
 
-  // Only known Cloudinary URLs get the proxy + transformation treatment.
-  const isCloudinary = CLOUDINARY_HOSTS.some((h) => normalized.startsWith(`https://${h}/`));
-  if (!isCloudinary) return trimmed;
-
-  // Swap the host to Komercia's CDN proxy.
-  const proxyUrl = normalized.replace('https://res.cloudinary.com/', `https://${PROXY_HOST}/`);
+  // Only canonical Cloudinary URLs get the transformation treatment.
+  if (!normalized.startsWith(`https://${CLOUDINARY_HOST}/`)) return trimmed;
 
   const w = transform?.w ?? 400;
   const h = transform?.h ?? 400;
   const preset = transform?.preset ?? 'card';
 
-  if (preset === 'raw') return proxyUrl;
+  if (preset === 'raw') return normalized;
 
   let transformation: string;
   switch (preset) {
@@ -98,13 +96,13 @@ export function buildKomerciaImageUrl(
       break;
   }
 
-  const idx = proxyUrl.indexOf(UPLOAD_MARKER);
-  if (idx === -1) return proxyUrl;
+  const idx = normalized.indexOf(UPLOAD_MARKER);
+  if (idx === -1) return normalized;
   return (
-    proxyUrl.slice(0, idx + UPLOAD_MARKER.length) +
+    normalized.slice(0, idx + UPLOAD_MARKER.length) +
     transformation +
     '/' +
-    proxyUrl.slice(idx + UPLOAD_MARKER.length)
+    normalized.slice(idx + UPLOAD_MARKER.length)
   );
 }
 
