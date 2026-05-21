@@ -1,10 +1,13 @@
 import type { HttpClient } from '../http.js';
 
-// TODO: verify response shape after discovery
+// Komercia paginator order shape. Validated 2026-05 against the live
+// Laravel /paginacion endpoint: `estado` arrives as a numeric code,
+// `tienda` is the storeId, `usuario` is a nested customer object.
 export interface KomerciaOrder {
   id: number | string;
-  estado?: string;
+  estado?: string | number;
   total?: number;
+  tienda?: number | string;
   [key: string]: unknown;
 }
 

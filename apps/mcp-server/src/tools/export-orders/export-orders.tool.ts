@@ -67,8 +67,8 @@ function ordersToCsv(rawOrders: KomerciaOrder[], adapted: Order[]): string {
       escapeCsv(pickStr(raw, 'cupon')),
       escapeCsv(typeof raw['canal'] === 'number' || typeof raw['canal'] === 'string'
         ? String(raw['canal']) : ''),
-      escapeCsv(typeof raw['tienda'] === 'number' || typeof raw['tienda'] === 'string'
-        ? String(raw['tienda']) : ''),
+      escapeCsv(typeof raw.tienda === 'number' || typeof raw.tienda === 'string'
+        ? String(raw.tienda) : ''),
     ].join(',');
   });
   return [header, ...rows].join('\n');
@@ -164,7 +164,7 @@ export class ExportOrdersTool implements ITool, OnModuleInit {
       // Filter to the storeId the merchant is connected as. Komercia's
       // paginator is user-scoped (returns all stores the merchant owns).
       const inStore = rawOrders.filter(
-        (o) => String(o['tienda']) === merchantContext.storeId,
+        (o) => String(o.tienda) === merchantContext.storeId,
       );
 
       const sectionLines: string[] = [];

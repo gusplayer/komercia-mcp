@@ -133,7 +133,7 @@ export function toOrder(k: KomerciaOrder): Order {
 
   // Komercia stores `estado` as a numeric code; map common ones to a
   // human-readable status. Unknown codes pass through as `code-N`.
-  const rawStatus = k["estado"];
+  const rawStatus = k.estado;
   let status: string;
   if (typeof rawStatus === "number") {
     const map: Record<number, string> = {
