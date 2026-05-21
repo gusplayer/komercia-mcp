@@ -1,4 +1,6 @@
 
+import { buildCardImageUrl } from "./cloudinary.js";
+
 import type { KomerciaCategory } from "./resources/categories.resource.js";
 import type { KomerciaCustomer } from "./resources/customers.resource.js";
 import type { KomerciaOrder } from "./resources/orders.resource.js";
@@ -124,14 +126,23 @@ export function toProduct(k: KomerciaProduct): Product {
   }
 
   // Images: Node uses `imagenes: string[]`; Laravel returns a single
-  // `foto_cloudinary` URL plus a less-reliable `foto` path.
+  // `foto_cloudinary` URL plus a less-reliable `foto` path. Run every URL
+  // through buildCardImageUrl so we serve the Komercia CDN proxy variant
+  // with storefront-compatible transformations (WebP/AVIF, retina, focal
+  // point cropping) instead of the raw Cloudinary URL. The `sin_foto.jpeg`
+  // sentinel is dropped to `null` and filtered out.
   let images: string[] = [];
   const imgs = k["imagenes"];
   if (Array.isArray(imgs)) {
-    images = imgs.map(String);
+    images = imgs
+      .map((u) => buildCardImageUrl(String(u)))
+      .filter((u): u is string => u !== null);
   } else {
     const photo = k["foto_cloudinary"];
-    if (typeof photo === "string" && photo.length > 0) images = [photo];
+    if (typeof photo === "string" && photo.length > 0) {
+      const optimized = buildCardImageUrl(photo);
+      if (optimized !== null) images = [optimized];
+    }
   }
 
   // Active: Node sends boolean; Laravel sends 1/0.
@@ -302,13 +313,16 @@ export function toStoreTemplateLookup(k: KomerciaTemplateLookup): StoreTemplateL
 
 export function toStoreLogos(k: KomerciaStoreLogo | null): StoreLogos {
   if (k === null) return {};
-  const square = typeof k.logo === "string" && k.logo.length > 0 ? k.logo : undefined;
-  // Komercia currently only exposes one logo URL on this endpoint.
-  // We surface it under `square` (the most common usage) and leave the
-  // other slots empty. Callers that need additional sizes can read the
-  // raw KomerciaStoreLogo directly.
+  // The logos endpoint usually serves from api2.komercia.co (Komercia's own
+  // logo CDN, not Cloudinary), but some merchants host on Cloudinary too —
+  // running through buildCardImageUrl is a no-op for non-Cloudinary URLs
+  // and applies the proxy + transformations when applicable.
+  const rawLogo = typeof k.logo === "string" && k.logo.length > 0 ? k.logo : null;
   const result: StoreLogos = {};
-  if (square !== undefined) result.square = square;
+  if (rawLogo !== null) {
+    const optimized = buildCardImageUrl(rawLogo);
+    if (optimized !== null) result.square = optimized;
+  }
   return result;
 }
 
@@ -530,10 +544,17 @@ export function toPublicProduct(k: KomerciaPublicProduct): Product {
   let sku =
     typeof k.sku === "string" && k.sku.length > 0 ? k.sku : null;
   const images: string[] = [];
-  if (typeof k.foto_cloudinary === "string" && k.foto_cloudinary.length > 0) {
-    images.push(k.foto_cloudinary);
-  } else if (typeof k.foto === "string" && k.foto.length > 0) {
-    images.push(k.foto);
+  // Same Cloudinary-proxy + transformation logic as `toProduct`. Both raw
+  // sources (`foto_cloudinary` first, fall back to legacy `foto`) are run
+  // through buildCardImageUrl so the consumer renders the optimized URL.
+  const rawImage = typeof k.foto_cloudinary === "string" && k.foto_cloudinary.length > 0
+    ? k.foto_cloudinary
+    : typeof k.foto === "string" && k.foto.length > 0
+      ? k.foto
+      : null;
+  if (rawImage !== null) {
+    const optimized = buildCardImageUrl(rawImage);
+    if (optimized !== null) images.push(optimized);
   }
 
   let price = k.precio;

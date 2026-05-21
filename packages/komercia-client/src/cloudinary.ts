@@ -1,0 +1,124 @@
+// Cloudinary URL helpers — mirror the transformations the public Komercia
+// storefront applies (see utils/cloudinary.js + mixins/cloudinary.js in the
+// stores-templates-nuxt repo) so our adapters return image URLs that:
+//
+//   1. Hit Komercia's own CDN proxy (`img.komercia.store`) instead of
+//      Cloudinary directly — better caching, on the merchant's side.
+//   2. Carry the standard storefront transformations (dpr_auto, f_auto for
+//      WebP/AVIF, fl_lossy, q_auto, c_crop+g_custom for focal-point cropping,
+//      h/w bounds, b_auto+c_pad background fill).
+//   3. Map the `sin_foto.jpeg` sentinel to `null` so callers know to render
+//      a placeholder rather than a broken URL.
+//
+// Backwards-compatible: a raw URL that doesn't match the Cloudinary pattern
+// is returned unchanged; a missing/empty input returns `null`.
+
+const PLACEHOLDER_SENTINEL = 'sin_foto.jpeg';
+const PROXY_HOST = 'img.komercia.store';
+
+const CLOUDINARY_HOSTS = [
+  'res.cloudinary.com',
+  'komercia-stores.res.cloudinary.com',
+];
+
+const UPLOAD_MARKER = '/image/upload/';
+
+export interface ImageTransform {
+  /** Pixel width target. Default 400 (card). */
+  w?: number;
+  /** Pixel height target. Default 400 (card). */
+  h?: number;
+  /**
+   * Preset shape:
+   *   - 'card' (default)      → dpr_auto,f_auto,fl_lossy,q_auto,c_crop,g_custom/h,w,b_auto,c_pad
+   *   - 'hires'               → same but q_auto:best, no fl_lossy
+   *   - 'variant'             → c_scale (no padding, scales freely)
+   *   - 'thumbnail'           → 80x80 card preset
+   *   - 'raw'                 → no transformation, just the proxy swap
+   */
+  preset?: 'card' | 'hires' | 'variant' | 'thumbnail' | 'raw';
+}
+
+/**
+ * Build a transformed image URL from a raw Cloudinary URL exactly the way
+ * Komercia's storefront does. Returns `null` for missing/sentinel inputs.
+ *
+ * Examples:
+ *   buildKomerciaImageUrl('https://res.cloudinary.com/komercia-stores/image/upload/v123/8489/products/foo.jpg')
+ *     → 'https://img.komercia.store/komercia-stores/image/upload/dpr_auto,f_auto,fl_lossy,q_auto,c_crop,g_custom/h_400,w_400,b_auto,c_pad/v123/8489/products/foo.jpg'
+ *
+ *   buildKomerciaImageUrl('sin_foto.jpeg') → null
+ *   buildKomerciaImageUrl('')              → null
+ *   buildKomerciaImageUrl('https://other.example/foo.png') → 'https://other.example/foo.png' (passthrough)
+ */
+export function buildKomerciaImageUrl(
+  rawUrl: string | null | undefined,
+  transform?: ImageTransform,
+): string | null {
+  if (rawUrl === null || rawUrl === undefined) return null;
+  const trimmed = rawUrl.trim();
+  if (trimmed === '' || trimmed === PLACEHOLDER_SENTINEL) return null;
+
+  // Normalize the `komercia-stores.res.cloudinary.com` subdomain variant —
+  // some older stores embed this host, in which case the path is missing
+  // the `/komercia-stores/` account prefix. Restore it for the proxy.
+  let normalized = trimmed;
+  const variantHost = 'https://komercia-stores.res.cloudinary.com/';
+  if (normalized.startsWith(variantHost)) {
+    normalized = `https://res.cloudinary.com/komercia-stores/${normalized.slice(variantHost.length)}`;
+  }
+
+  // Only known Cloudinary URLs get the proxy + transformation treatment.
+  const isCloudinary = CLOUDINARY_HOSTS.some((h) => normalized.startsWith(`https://${h}/`));
+  if (!isCloudinary) return trimmed;
+
+  // Swap the host to Komercia's CDN proxy.
+  const proxyUrl = normalized.replace('https://res.cloudinary.com/', `https://${PROXY_HOST}/`);
+
+  const w = transform?.w ?? 400;
+  const h = transform?.h ?? 400;
+  const preset = transform?.preset ?? 'card';
+
+  if (preset === 'raw') return proxyUrl;
+
+  let transformation: string;
+  switch (preset) {
+    case 'thumbnail':
+      transformation = `dpr_auto,f_auto,fl_lossy,q_auto,c_crop,g_custom/h_80,w_80,b_auto,c_pad`;
+      break;
+    case 'hires':
+      transformation = `dpr_auto,f_auto,q_auto:best,c_crop,g_custom/h_${String(h)},w_${String(w)},b_auto,c_pad`;
+      break;
+    case 'variant':
+      transformation = `dpr_auto,f_auto,fl_lossy,q_auto,b_auto,c_scale,h_${String(h)},w_${String(w)}`;
+      break;
+    case 'card':
+    default:
+      transformation = `dpr_auto,f_auto,fl_lossy,q_auto,c_crop,g_custom/h_${String(h)},w_${String(w)},b_auto,c_pad`;
+      break;
+  }
+
+  const idx = proxyUrl.indexOf(UPLOAD_MARKER);
+  if (idx === -1) return proxyUrl;
+  return (
+    proxyUrl.slice(0, idx + UPLOAD_MARKER.length) +
+    transformation +
+    '/' +
+    proxyUrl.slice(idx + UPLOAD_MARKER.length)
+  );
+}
+
+/** Convenience: cards (400x400, default storefront size). */
+export function buildCardImageUrl(rawUrl: string | null | undefined): string | null {
+  return buildKomerciaImageUrl(rawUrl, { preset: 'card', w: 400, h: 400 });
+}
+
+/** Convenience: thumbnails (80x80). */
+export function buildThumbnailImageUrl(rawUrl: string | null | undefined): string | null {
+  return buildKomerciaImageUrl(rawUrl, { preset: 'thumbnail' });
+}
+
+/** Convenience: hi-res (1200x1200, lossless-ish for product detail / zoom). */
+export function buildHiresImageUrl(rawUrl: string | null | undefined): string | null {
+  return buildKomerciaImageUrl(rawUrl, { preset: 'hires', w: 1200, h: 1200 });
+}

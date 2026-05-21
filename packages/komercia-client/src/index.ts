@@ -50,6 +50,13 @@ export type {
   AuthResourceConfig,
 } from './resources/auth.resource.js';
 export { StorefrontPublicResource } from './resources/storefront-public.resource.js';
+export {
+  buildKomerciaImageUrl,
+  buildCardImageUrl,
+  buildThumbnailImageUrl,
+  buildHiresImageUrl,
+} from './cloudinary.js';
+export type { ImageTransform } from './cloudinary.js';
 export type {
   BlogListParams,
   BlogListResult,
