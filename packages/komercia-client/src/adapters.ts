@@ -112,23 +112,52 @@ export function toOrder(k: KomerciaOrder): Order {
       : typeof k["currency"] === "string"
         ? k["currency"]
         : "COP";
-  const rawCustomerId = k["usuario"];
-  const customerId =
-    typeof rawCustomerId === "string" || typeof rawCustomerId === "number"
-      ? String(rawCustomerId)
-      : null;
+
+  // `usuario` from the Laravel paginator is a nested object with the
+  // customer's data; from older shapes it can be a flat id. Handle both.
+  let customerId: string | null = null;
+  const rawCustomer = k["usuario"];
+  if (typeof rawCustomer === "string" || typeof rawCustomer === "number") {
+    customerId = String(rawCustomer);
+  } else if (rawCustomer !== null && typeof rawCustomer === "object") {
+    const cid = (rawCustomer as Record<string, unknown>)["id"];
+    if (typeof cid === "string" || typeof cid === "number") {
+      customerId = String(cid);
+    }
+  }
+
   const createdAt =
     typeof k["created_at"] === "string" ? k["created_at"] : "";
   const updatedAt =
     typeof k["updated_at"] === "string" ? k["updated_at"] : createdAt;
 
+  // Komercia stores `estado` as a numeric code; map common ones to a
+  // human-readable status. Unknown codes pass through as `code-N`.
+  const rawStatus = k["estado"];
+  let status: string;
+  if (typeof rawStatus === "number") {
+    const map: Record<number, string> = {
+      0: "pending",
+      1: "confirmed",
+      2: "paid",
+      3: "shipped",
+      4: "delivered",
+      5: "cancelled",
+    };
+    status = map[rawStatus] ?? `code-${String(rawStatus)}`;
+  } else if (typeof rawStatus === "string") {
+    status = rawStatus;
+  } else {
+    status = "unknown";
+  }
+
   return {
     id: String(k.id),
-    status: k.estado ?? "unknown",
-    total: k.total ?? 0,
+    status,
+    total: typeof k.total === "number" ? k.total : 0,
     currency,
     customer_id: customerId,
-    items: [], // TODO: map items after discovery
+    items: [],
     created_at: createdAt,
     updated_at: updatedAt,
   };

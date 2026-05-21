@@ -8,12 +8,13 @@ export interface KomerciaOrder {
   [key: string]: unknown;
 }
 
-// TODO: verify response shape after discovery
+// Laravel paginator (full shape we read in listAll).
 interface LaravelOrdersResponse {
   data: KomerciaOrder[];
   total: number;
   current_page: number;
   per_page: number;
+  last_page?: number;
 }
 
 export interface OrdersPage {
@@ -90,12 +91,45 @@ export class OrdersResource {
    * Export orders as CSV text.
    * NodeJS backend. GET /api/v1/panel/export-sales/{storeId}
    * Returns CSV text.
+   *
+   * KNOWN BUG: Komercia's Node endpoint silently filters out most orders
+   * (observed: returns only Wompi-paid orders, e.g. 2 of 707 for store 8489).
+   * Prefer `listAll()` for the canonical order history.
    */
   async exportCsv(currency = 'COP'): Promise<string> {
     return this.nodeHttp.getText(
       `/api/v1/panel/export-sales/${this.storeId}?currency=${encodeURIComponent(currency)}`,
       { auth: `Bearer ${this.nodeToken}` },
     );
+  }
+
+  /**
+   * Fetch the merchant's full order history via the Laravel paginator,
+   * iterating across pages until exhausted.
+   *
+   * IMPORTANT: this endpoint is USER-scoped, not store-scoped. It returns
+   * every order the authenticated merchant has access to across all of
+   * their stores; we do NOT filter by storeId here. Callers that need
+   * per-store filtering must do it themselves on the `tienda` field.
+   */
+  async listAll(perPage = 100, maxPages = 100): Promise<{
+    orders: KomerciaOrder[];
+    total: number;
+  }> {
+    const accumulated: KomerciaOrder[] = [];
+    let total = 0;
+
+    for (let page = 1; page <= maxPages; page++) {
+      const response = await this.laravelHttp.get<LaravelOrdersResponse>(
+        `/api/admin/ventas/ordenes/paginacion?page=${String(page)}&per_page=${String(perPage)}`,
+        { auth: `Bearer ${this.laravelToken}` },
+      );
+      total = response.total;
+      accumulated.push(...response.data);
+      const lastPage = response.last_page ?? Math.ceil(total / Math.max(response.per_page, 1));
+      if (page >= lastPage || response.data.length === 0) break;
+    }
+    return { orders: accumulated, total };
   }
 
   /**
