@@ -28,5 +28,14 @@
       "purpose": "any maskable"
     }
   ],
-  "categories": ["developer", "productivity", "business"]
+  "categories": ["developer", "productivity", "business"],
+  "shortcuts": [
+    {
+      "name": "Get token",
+      "short_name": "Token",
+      "description": "Issue a new MCP token",
+      "url": "/sign-in",
+      "icons": [{ "src": "/icon-192.png", "sizes": "192x192" }]
+    }
+  ]
 }

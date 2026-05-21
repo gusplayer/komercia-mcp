@@ -177,17 +177,17 @@ const oauthRequestId = rawOauthRequest && UUID_RE.test(rawOauthRequest) ? rawOau
             </div>
           </article>
 
-          <!-- Opción B · Claude.ai -->
+          <!-- Opción B · Claude.ai (OAuth — no token paste needed) -->
           <article class="option-card">
             <header class="option-header">
               <span class="option-label">B</span>
               <div class="option-meta">
                 <h3 class="option-name">Claude.ai</h3>
-                <span class="option-tag" data-t-es="web · sin instalación" data-t-en="web · no install">web · sin instalación</span>
+                <span class="option-tag" data-t-es="web · OAuth automático" data-t-en="web · automatic OAuth">web · OAuth automático</span>
               </div>
             </header>
-            <p class="option-desc" data-t-es="En claude.ai abre Settings → Connectors → Add Integration → MCP Server, y pega estos dos valores." data-t-en="In claude.ai open Settings → Connectors → Add Integration → MCP Server, then paste these two values.">
-              En claude.ai abre Settings → Connectors → Add Integration → MCP Server, y pega estos dos valores.
+            <p class="option-desc" data-t-es="En claude.ai abre Settings → Connectors → Add custom connector → pega SOLO la URL. NO toques Advanced settings ni pegues el token. Al hacer click en Connect, OAuth te traerá de vuelta aquí para autorizar." data-t-en="In claude.ai open Settings → Connectors → Add custom connector → paste ONLY the URL. Do NOT touch Advanced settings or paste the token. When you click Connect, OAuth will bring you back here to authorize.">
+              En claude.ai abre Settings → Connectors → Add custom connector → pega SOLO la URL. NO toques Advanced settings ni pegues el token. Al hacer click en Connect, OAuth te traerá de vuelta aquí para autorizar.
             </p>
 
             <div class="snippet-block-wrap">
@@ -196,11 +196,9 @@ const oauthRequestId = rawOauthRequest && UUID_RE.test(rawOauthRequest) ? rawOau
               <button class="btn-mini snippet-copy" data-target="cmd-claudeai-url" data-t-es="[ copiar ]" data-t-en="[ copy ]" aria-label="copiar url">[ copiar ]</button>
             </div>
 
-            <div class="snippet-block-wrap">
-              <p class="snippet-field-label">authorization</p>
-              <pre class="snippet-pre"><code id="cmd-claudeai-auth"></code></pre>
-              <button class="btn-mini snippet-copy" data-target="cmd-claudeai-auth" data-t-es="[ copiar ]" data-t-en="[ copy ]" aria-label="copiar header">[ copiar ]</button>
-            </div>
+            <p class="option-note" data-t-es="↳ El token de arriba es solo para Claude Code y Claude Desktop. Claude.ai web no lo necesita." data-t-en="↳ The token above is only for Claude Code and Claude Desktop. Claude.ai web does not need it.">
+              ↳ El token de arriba es solo para Claude Code y Claude Desktop. Claude.ai web no lo necesita.
+            </p>
           </article>
 
           <!-- Opción C · Claude Desktop -->
@@ -632,6 +630,12 @@ const oauthRequestId = rawOauthRequest && UUID_RE.test(rawOauthRequest) ? rawOau
     color: var(--c-fg);
     font-size: var(--fs-base);
     line-height: 1.5;
+  }
+  .option-note {
+    margin: 0;
+    color: var(--c-muted);
+    font-size: var(--fs-sm);
+    line-height: 1.4;
   }
   /* Multi-line snippet that wraps long content instead of truncating */
   .snippet-block-wrap {
@@ -1144,7 +1148,6 @@ const oauthRequestId = rawOauthRequest && UUID_RE.test(rawOauthRequest) ? rawOau
         }
         setSnippet('cmd-claude-code', `claude mcp add --transport sse komercia ${mcpUrl} --header "Authorization: Bearer ${storedToken}"`);
         setSnippet('cmd-claudeai-url', mcpUrl);
-        setSnippet('cmd-claudeai-auth', `Bearer ${storedToken}`);
         setSnippet('cmd-desktop', JSON.stringify({
           mcpServers: {
             komercia: {

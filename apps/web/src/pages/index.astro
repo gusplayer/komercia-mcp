@@ -207,6 +207,14 @@ const installMethods: InstallMethod[] = [
 
       <div class="topbar-actions">
         <a href="/sign-in" class="btn-ghost-pill btn-token" data-t-es="token →" data-t-en="token →">token →</a>
+        <button id="install-btn" class="btn-ghost-pill btn-install" hidden aria-label="Instalar como app" data-t-aria-es="Instalar como app" data-t-aria-en="Install as app" title="Instalar como app">
+          <svg class="install-btn-icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M12 3v12"/>
+            <path d="M7 10l5 5 5-5"/>
+            <path d="M4 19h16"/>
+          </svg>
+          <span data-t-es="instalar →" data-t-en="install →">instalar →</span>
+        </button>
         <button id="lang-toggle" class="btn-ghost-pill" aria-label="Cambiar idioma" title="Cambiar idioma / Toggle language">
           <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
             <circle cx="12" cy="12" r="10"/>
@@ -455,6 +463,125 @@ const installMethods: InstallMethod[] = [
               )}
             </article>
           ))}
+        </div>
+
+        <footer class="modal-footer">
+          <span class="muted" data-t-es="[ esc ] cerrar · click fuera para cerrar" data-t-en="[ esc ] close · click outside to close">[ esc ] cerrar · click fuera para cerrar</span>
+        </footer>
+      </div>
+    </div>
+
+    <!-- ── PWA install modal ──────────────────────────── -->
+    <div id="pwa-install-modal" class="modal-overlay" aria-hidden="true" role="dialog" aria-modal="true" aria-labelledby="pwa-install-modal-title">
+      <div class="modal-window" role="document">
+
+        <header class="modal-header">
+          <span class="modal-title" id="pwa-install-modal-title">./install.app</span>
+          <button type="button" class="modal-close" aria-label="Cerrar modal" title="Cerrar (esc)">[ × ]</button>
+        </header>
+
+        <div class="modal-info">
+          <span data-t-es="Instala Komercia MCP como app — funciona offline, ícono en el dock/inicio." data-t-en="Install Komercia MCP as an app — offline-capable, icon in your dock/start menu.">Instala Komercia MCP como app — funciona offline, ícono en el dock/inicio.</span>
+        </div>
+
+        <nav class="modal-filters" aria-label="Filtrar por sistema operativo">
+          <button type="button" class="filter-btn pwa-filter active" data-os="macos">macOS</button>
+          <button type="button" class="filter-btn pwa-filter" data-os="windows">Windows</button>
+          <button type="button" class="filter-btn pwa-filter" data-os="ios">iOS</button>
+          <button type="button" class="filter-btn pwa-filter" data-os="android">Android</button>
+          <button type="button" class="filter-btn pwa-filter" data-os="linux">Linux</button>
+        </nav>
+
+        <div class="modal-body">
+
+          <p class="pwa-browser-note muted">
+            <span data-t-es="Navegador detectado:" data-t-en="Detected browser:">Navegador detectado:</span>
+            <span id="pwa-browser-name">—</span>
+          </p>
+
+          <!-- Firefox notice (only visible when browser=firefox) -->
+          <article class="install-method pwa-firefox-notice hidden">
+            <p class="method-desc" data-t-es="Firefox no soporta instalar PWA en desktop. Abre este sitio en Chrome, Edge, Brave o Safari para instalarlo como app." data-t-en="Firefox does not support installing PWAs on desktop. Open this site in Chrome, Edge, Brave or Safari to install as an app.">Firefox no soporta instalar PWA en desktop. Abre este sitio en Chrome, Edge, Brave o Safari para instalarlo como app.</p>
+          </article>
+
+          <!-- macOS · Chrome family -->
+          <article class="install-method pwa-method hidden" data-os="macos" data-browser-family="chromium">
+            <div class="method-header">
+              <h3 class="method-name">macOS · Chrome / Edge / Brave / Opera</h3>
+              <span class="method-badge" data-t-es="desktop · chromium" data-t-en="desktop · chromium">desktop · chromium</span>
+            </div>
+            <ol class="method-steps">
+              <li class="method-step"><span class="step-num">[01]</span><div class="step-body"><p class="step-title" data-t-es="En la barra de direcciones, haz click en el ícono de instalar ⊕ del lado derecho" data-t-en="In the address bar, click the install icon ⊕ on the right side">En la barra de direcciones, haz click en el ícono de instalar ⊕ del lado derecho</p></div></li>
+              <li class="method-step"><span class="step-num">[02]</span><div class="step-body"><p class="step-title" data-t-es='O abre el menú (⋮) → "Instalar Komercia MCP"' data-t-en='Or open the menu (⋮) → "Install Komercia MCP"'>O abre el menú (⋮) → "Instalar Komercia MCP"</p></div></li>
+              <li class="method-step"><span class="step-num">[03]</span><div class="step-body"><p class="step-title" data-t-es="La app se abre en su propia ventana con el ícono de Komercia en tu Dock" data-t-en="The app opens in its own window with the Komercia icon in your Dock">La app se abre en su propia ventana con el ícono de Komercia en tu Dock</p></div></li>
+            </ol>
+          </article>
+
+          <!-- macOS · Safari -->
+          <article class="install-method pwa-method hidden" data-os="macos" data-browser-family="safari">
+            <div class="method-header">
+              <h3 class="method-name">macOS · Safari 17+</h3>
+              <span class="method-badge" data-t-es="desktop · safari" data-t-en="desktop · safari">desktop · safari</span>
+            </div>
+            <ol class="method-steps">
+              <li class="method-step"><span class="step-num">[01]</span><div class="step-body"><p class="step-title" data-t-es="Abre el menú Archivo (File)" data-t-en="Open the File menu">Abre el menú Archivo (File)</p></div></li>
+              <li class="method-step"><span class="step-num">[02]</span><div class="step-body"><p class="step-title" data-t-es='Haz click en "Añadir al Dock…" / "Add to Dock…"' data-t-en='Click "Add to Dock…"'>Haz click en "Añadir al Dock…" / "Add to Dock…"</p></div></li>
+              <li class="method-step"><span class="step-num">[03]</span><div class="step-body"><p class="step-title" data-t-es="Confirma. La app aparece en el Dock y en Launchpad" data-t-en="Confirm. The app appears in your Dock and Launchpad">Confirma. La app aparece en el Dock y en Launchpad</p></div></li>
+            </ol>
+          </article>
+
+          <!-- Windows · Chrome family -->
+          <article class="install-method pwa-method hidden" data-os="windows" data-browser-family="chromium">
+            <div class="method-header">
+              <h3 class="method-name">Windows · Chrome / Edge / Brave / Opera</h3>
+              <span class="method-badge" data-t-es="desktop · chromium" data-t-en="desktop · chromium">desktop · chromium</span>
+            </div>
+            <ol class="method-steps">
+              <li class="method-step"><span class="step-num">[01]</span><div class="step-body"><p class="step-title" data-t-es="En la barra de direcciones, haz click en el ícono de instalar ⊕ del lado derecho" data-t-en="In the address bar, click the install icon ⊕ on the right side">En la barra de direcciones, haz click en el ícono de instalar ⊕ del lado derecho</p></div></li>
+              <li class="method-step"><span class="step-num">[02]</span><div class="step-body"><p class="step-title" data-t-es='O abre el menú (⋮) → "Instalar Komercia MCP"' data-t-en='Or open the menu (⋮) → "Install Komercia MCP"'>O abre el menú (⋮) → "Instalar Komercia MCP"</p></div></li>
+              <li class="method-step"><span class="step-num">[03]</span><div class="step-body"><p class="step-title" data-t-es="La app se abre en su propia ventana con un acceso directo en el menú Inicio" data-t-en="The app opens in its own window with a shortcut in your Start menu">La app se abre en su propia ventana con un acceso directo en el menú Inicio</p></div></li>
+            </ol>
+          </article>
+
+          <!-- iOS · Safari -->
+          <article class="install-method pwa-method hidden" data-os="ios" data-browser-family="safari">
+            <div class="method-header">
+              <h3 class="method-name">iOS · Safari</h3>
+              <span class="method-badge" data-t-es="mobile · único en iOS" data-t-en="mobile · only on iOS">mobile · único en iOS</span>
+            </div>
+            <ol class="method-steps">
+              <li class="method-step"><span class="step-num">[01]</span><div class="step-body"><p class="step-title" data-t-es="Pulsa el botón Compartir (cuadrado con flecha hacia arriba)" data-t-en="Tap the Share button (square with arrow up)">Pulsa el botón Compartir (cuadrado con flecha hacia arriba)</p></div></li>
+              <li class="method-step"><span class="step-num">[02]</span><div class="step-body"><p class="step-title" data-t-es='Desplázate y pulsa "Añadir a pantalla de inicio" / "Add to Home Screen"' data-t-en='Scroll down and tap "Add to Home Screen"'>Desplázate y pulsa "Añadir a pantalla de inicio" / "Add to Home Screen"</p></div></li>
+              <li class="method-step"><span class="step-num">[03]</span><div class="step-body"><p class="step-title" data-t-es="Confirma. La app aparece en tu pantalla de inicio" data-t-en="Confirm. The app appears on your home screen">Confirma. La app aparece en tu pantalla de inicio</p></div></li>
+            </ol>
+          </article>
+
+          <!-- Android · Chrome family -->
+          <article class="install-method pwa-method hidden" data-os="android" data-browser-family="chromium">
+            <div class="method-header">
+              <h3 class="method-name">Android · Chrome / Edge / Brave</h3>
+              <span class="method-badge" data-t-es="mobile · chromium" data-t-en="mobile · chromium">mobile · chromium</span>
+            </div>
+            <ol class="method-steps">
+              <li class="method-step"><span class="step-num">[01]</span><div class="step-body"><p class="step-title" data-t-es="Pulsa el menú (⋮) en la esquina superior derecha" data-t-en="Tap the menu (⋮) at the top right">Pulsa el menú (⋮) en la esquina superior derecha</p></div></li>
+              <li class="method-step"><span class="step-num">[02]</span><div class="step-body"><p class="step-title" data-t-es='Pulsa "Instalar app" o "Añadir a pantalla de inicio"' data-t-en='Tap "Install app" or "Add to Home screen"'>Pulsa "Instalar app" o "Añadir a pantalla de inicio"</p></div></li>
+              <li class="method-step"><span class="step-num">[03]</span><div class="step-body"><p class="step-title" data-t-es="Confirma. El ícono de la app aparece en tu pantalla de inicio" data-t-en="Confirm. The app icon appears on your home screen">Confirma. El ícono de la app aparece en tu pantalla de inicio</p></div></li>
+            </ol>
+          </article>
+
+          <!-- Linux · Chrome family -->
+          <article class="install-method pwa-method hidden" data-os="linux" data-browser-family="chromium">
+            <div class="method-header">
+              <h3 class="method-name">Linux · Chrome / Edge / Brave</h3>
+              <span class="method-badge" data-t-es="desktop · chromium" data-t-en="desktop · chromium">desktop · chromium</span>
+            </div>
+            <ol class="method-steps">
+              <li class="method-step"><span class="step-num">[01]</span><div class="step-body"><p class="step-title" data-t-es="En la barra de direcciones, haz click en el ícono de instalar ⊕ del lado derecho" data-t-en="In the address bar, click the install icon ⊕ on the right side">En la barra de direcciones, haz click en el ícono de instalar ⊕ del lado derecho</p></div></li>
+              <li class="method-step"><span class="step-num">[02]</span><div class="step-body"><p class="step-title" data-t-es='O abre el menú (⋮) → "Instalar Komercia MCP"' data-t-en='Or open the menu (⋮) → "Install Komercia MCP"'>O abre el menú (⋮) → "Instalar Komercia MCP"</p></div></li>
+              <li class="method-step"><span class="step-num">[03]</span><div class="step-body"><p class="step-title" data-t-es="La app se lanza como ventana propia vía tu entorno de escritorio" data-t-en="The app launches as a standalone window via your desktop environment">La app se lanza como ventana propia vía tu entorno de escritorio</p></div></li>
+            </ol>
+          </article>
+
         </div>
 
         <footer class="modal-footer">
@@ -1336,6 +1463,18 @@ const installMethods: InstallMethod[] = [
   }
   .method-tip .muted { color: var(--c-fg); margin-right: 4px; }
 
+  /* Injected by JS for Claude Desktop config step. Sits between the step
+     title and the code block — tells the user which OS path applies. */
+  .os-hint {
+    margin: 4px 0 8px 0;
+    padding: 6px 10px;
+    border-left: 2px solid var(--c-fg);
+    background: var(--c-surface);
+    font-size: var(--fs-sm);
+    color: var(--c-fg);
+    line-height: 1.4;
+  }
+
   /* ── Prompt library modal ───────────────────────────── */
   .modal-overlay {
     position: fixed;
@@ -1541,6 +1680,20 @@ const installMethods: InstallMethod[] = [
     .recipe-response { padding: 12px 14px; font-size: var(--fs-sm); }
     .recipe-prompt { font-size: var(--fs-base); }
   }
+
+  /* ── PWA install button + modal note ────────────────── */
+  .install-btn-icon {
+    width: 16px;
+    height: 16px;
+  }
+  .pwa-browser-note {
+    margin: 0 0 4px 0;
+    font-size: var(--fs-sm);
+    color: var(--c-muted);
+  }
+  .pwa-browser-note #pwa-browser-name {
+    color: var(--c-fg);
+  }
 </style>
 
 <script is:inline>
@@ -1561,6 +1714,42 @@ const installMethods: InstallMethod[] = [
       }
       var label = document.getElementById('lang-current');
       if (label) label.textContent = lang.toUpperCase();
+      // Also swap aria-labels marked with data-t-aria-es / data-t-aria-en
+      var ariaEls = document.querySelectorAll('[data-t-aria-es]');
+      for (var ai = 0; ai < ariaEls.length; ai++) {
+        var aEl = ariaEls[ai];
+        var aText = lang === 'en' ? aEl.getAttribute('data-t-aria-en') : aEl.getAttribute('data-t-aria-es');
+        if (aText !== null) aEl.setAttribute('aria-label', aText);
+      }
+    }
+
+    // ── OS / browser detection (shared) ───────────────────
+    function detectOS() {
+      var data = navigator.userAgentData;
+      if (data && data.platform) {
+        var p = String(data.platform).toLowerCase();
+        if (p.indexOf('mac') !== -1) return 'macos';
+        if (p.indexOf('windows') !== -1) return 'windows';
+        if (p.indexOf('android') !== -1) return 'android';
+        if (p.indexOf('linux') !== -1) return 'linux';
+      }
+      var ua = navigator.userAgent || '';
+      if (/iPad|iPhone|iPod/.test(ua)) return 'ios';
+      if (/Android/.test(ua)) return 'android';
+      if (/Macintosh|Mac OS/.test(ua)) return 'macos';
+      if (/Windows/.test(ua)) return 'windows';
+      if (/Linux/.test(ua)) return 'linux';
+      return 'unknown';
+    }
+    function detectBrowser() {
+      var ua = navigator.userAgent || '';
+      if (/Edg\//.test(ua)) return 'edge';
+      if (/OPR\//.test(ua)) return 'opera';
+      if (/Brave/.test(ua) || (navigator.brave && navigator.brave.isBrave)) return 'brave';
+      if (/Firefox\//.test(ua)) return 'firefox';
+      if (/Chrome\//.test(ua)) return 'chrome';
+      if (/Safari\//.test(ua)) return 'safari';
+      return 'unknown';
     }
 
     // Detect initial language:
@@ -1849,7 +2038,149 @@ const installMethods: InstallMethod[] = [
           });
         })(installFilters[fi]);
       }
+
+      // OS-aware hint inside the Claude Desktop method. The "Open the config
+      // file" step lists both macOS and Windows paths in one snippet; we drop
+      // a small banner above it telling users which line applies to them.
+      (function () {
+        var claudeDesktop = installModal.querySelector('.install-method[data-cat="claude-desktop"]');
+        if (!claudeDesktop) return;
+        var os = (typeof detectOS === 'function') ? detectOS() : 'unknown';
+        if (os !== 'macos' && os !== 'windows') return;
+        var steps = claudeDesktop.querySelectorAll('.method-step');
+        if (steps.length < 2) return;
+        var configStep = steps[1];
+        var stepBody = configStep.querySelector('.step-body');
+        if (!stepBody || stepBody.querySelector('.os-hint')) return;
+        var hint = document.createElement('p');
+        hint.className = 'os-hint';
+        if (os === 'macos') {
+          hint.setAttribute('data-t-es', 'Tu sistema: macOS → usa la primera ruta (~/Library/...)');
+          hint.setAttribute('data-t-en', 'Your system: macOS → use the first path (~/Library/...)');
+          hint.textContent = 'Tu sistema: macOS → usa la primera ruta (~/Library/...)';
+        } else {
+          hint.setAttribute('data-t-es', 'Tu sistema: Windows → usa la segunda ruta (%APPDATA%\\...)');
+          hint.setAttribute('data-t-en', 'Your system: Windows → use the second path (%APPDATA%\\...)');
+          hint.textContent = 'Tu sistema: Windows → usa la segunda ruta (%APPDATA%\\...)';
+        }
+        var codeBlock = stepBody.querySelector('.code-block');
+        if (codeBlock) stepBody.insertBefore(hint, codeBlock);
+      })();
     }
+
+    // ── PWA install ───────────────────────────────────────
+    (function () {
+      var installBtn = document.getElementById('install-btn');
+      var pwaModal = document.getElementById('pwa-install-modal');
+      if (!installBtn || !pwaModal) return;
+
+      var os = detectOS();
+      var browser = detectBrowser();
+
+      // Capture the beforeinstallprompt event so we can call .prompt() later.
+      var deferredPrompt = null;
+      window.addEventListener('beforeinstallprompt', function (e) {
+        e.preventDefault();
+        deferredPrompt = e;
+      });
+      window.addEventListener('appinstalled', function () {
+        deferredPrompt = null;
+        installBtn.hidden = true;
+      });
+
+      // Visibility logic — hide if already installed or unsupported combo
+      var standalone = window.matchMedia && window.matchMedia('(display-mode: standalone)').matches;
+      var iosLegacy = navigator.standalone === true;
+      var linuxFirefox = os === 'linux' && browser === 'firefox';
+      if (standalone || iosLegacy || linuxFirefox) {
+        installBtn.hidden = true;
+      } else {
+        installBtn.hidden = false;
+      }
+
+      // Populate the detected-browser line in the modal
+      var browserName = document.getElementById('pwa-browser-name');
+      if (browserName) browserName.textContent = browser === 'unknown' ? '—' : browser;
+
+      // Determine the default panel: macOS+Safari → safari panel, else chromium for OS
+      function defaultBrowserFamilyFor(targetOs) {
+        if (targetOs === 'ios') return 'safari';
+        if (targetOs === 'macos' && browser === 'safari') return 'safari';
+        return 'chromium';
+      }
+
+      var pwaFilters = pwaModal.querySelectorAll('.pwa-filter');
+      var pwaMethods = pwaModal.querySelectorAll('.pwa-method');
+      var firefoxNotice = pwaModal.querySelector('.pwa-firefox-notice');
+      var browserNoteEl = pwaModal.querySelector('.pwa-browser-note');
+
+      function applyPwaPanel(targetOs) {
+        // Highlight filter
+        for (var i = 0; i < pwaFilters.length; i++) {
+          if (pwaFilters[i].getAttribute('data-os') === targetOs) pwaFilters[i].classList.add('active');
+          else pwaFilters[i].classList.remove('active');
+        }
+        // If Firefox on desktop, show only the firefox notice (regardless of OS)
+        if (browser === 'firefox' && targetOs !== 'ios' && targetOs !== 'android') {
+          for (var j = 0; j < pwaMethods.length; j++) pwaMethods[j].classList.add('hidden');
+          if (firefoxNotice) firefoxNotice.classList.remove('hidden');
+          if (browserNoteEl) browserNoteEl.classList.add('hidden');
+          return;
+        }
+        if (firefoxNotice) firefoxNotice.classList.add('hidden');
+        if (browserNoteEl) browserNoteEl.classList.remove('hidden');
+        var family = defaultBrowserFamilyFor(targetOs);
+        for (var k = 0; k < pwaMethods.length; k++) {
+          var m = pwaMethods[k];
+          var matches = m.getAttribute('data-os') === targetOs && m.getAttribute('data-browser-family') === family;
+          if (matches) m.classList.remove('hidden');
+          else m.classList.add('hidden');
+        }
+      }
+
+      var initialOs = (os === 'unknown') ? 'macos' : os;
+      applyPwaPanel(initialOs);
+
+      // Wire filter pills
+      for (var fi = 0; fi < pwaFilters.length; fi++) {
+        (function (f) {
+          f.addEventListener('click', function () {
+            applyPwaPanel(f.getAttribute('data-os'));
+          });
+        })(pwaFilters[fi]);
+      }
+
+      // Close handlers (reuse generic openModal/closeModal)
+      var pwaCloseBtn = pwaModal.querySelector('.modal-close');
+      if (pwaCloseBtn) pwaCloseBtn.addEventListener('click', function () { closeModal(pwaModal); });
+      pwaModal.addEventListener('click', function (e) {
+        if (e.target === pwaModal) closeModal(pwaModal);
+      });
+
+      // Click handler: native prompt if available, else open modal
+      installBtn.addEventListener('click', function () {
+        if (deferredPrompt) {
+          var p = deferredPrompt;
+          deferredPrompt = null;
+          try {
+            p.prompt();
+            if (p.userChoice && typeof p.userChoice.then === 'function') {
+              p.userChoice.then(function (choice) {
+                if (choice && choice.outcome === 'accepted') {
+                  installBtn.hidden = true;
+                }
+              }).catch(function () {});
+            }
+          } catch (err) {
+            openModal(pwaModal);
+          }
+        } else {
+          openModal(pwaModal);
+          var body = pwaModal.querySelector('.modal-body');
+          if (body) body.scrollTop = 0;
+        }
+      });
+    })();
 
     // (Prompt library modal logic now lives in RecetasModal.astro)
 
