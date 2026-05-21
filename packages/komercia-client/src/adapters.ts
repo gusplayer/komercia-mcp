@@ -25,8 +25,8 @@ export function toProduct(k: KomerciaProduct): Product {
     categoryId = String(rawCategoryId);
   } else {
     const catObj = k["categoria_producto"];
-    if (catObj !== null && typeof catObj === "object" && "id" in catObj) {
-      const nestedId = (catObj as { id: unknown }).id;
+    if (catObj !== null && typeof catObj === "object") {
+      const nestedId = (catObj as Record<string, unknown>)["id"];
       if (typeof nestedId === "string" || typeof nestedId === "number") {
         categoryId = String(nestedId);
       }
@@ -36,8 +36,9 @@ export function toProduct(k: KomerciaProduct): Product {
   // Images: Node uses `imagenes: string[]`; Laravel returns a single
   // `foto_cloudinary` URL plus a less-reliable `foto` path.
   let images: string[] = [];
-  if (Array.isArray(k["imagenes"])) {
-    images = (k["imagenes"] as unknown[]).map(String);
+  const imgs = k["imagenes"];
+  if (Array.isArray(imgs)) {
+    images = imgs.map(String);
   } else {
     const photo = k["foto_cloudinary"];
     if (typeof photo === "string" && photo.length > 0) images = [photo];
@@ -45,12 +46,16 @@ export function toProduct(k: KomerciaProduct): Product {
 
   // Active: Node sends boolean; Laravel sends 1/0.
   const rawActive = k["activo"];
-  const active = rawActive === false || rawActive === 0 ? false : true;
+  const active = !(rawActive === false || rawActive === 0);
 
   // Stock: Node uses `stock`; Laravel uses `inventario`.
   let stock = 0;
-  if (typeof k["stock"] === "number") stock = k["stock"] as number;
-  else if (typeof k["inventario"] === "number") stock = k["inventario"] as number;
+  if (typeof k.stock === "number") {
+    stock = k.stock;
+  } else {
+    const inv = k["inventario"];
+    if (typeof inv === "number") stock = inv;
+  }
 
   const createdAt =
     typeof k["created_at"] === "string"
