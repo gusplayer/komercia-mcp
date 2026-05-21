@@ -110,7 +110,15 @@ export class LookupKomerciaStoreTool implements ITool, OnModuleInit {
 
     try {
       const client = this.injectedClient ?? (await this.buildPublicClient());
-      const raw = await client.storefrontPublic.lookupTemplate(criteria);
+      // Komercia's templates lookup returns HTTP 500 (not null) when the
+      // criteria doesn't match any store, so we treat ANY throw from it as
+      // "not found" instead of leaking the upstream HTTP code.
+      let raw;
+      try {
+        raw = await client.storefrontPublic.lookupTemplate(criteria);
+      } catch {
+        raw = null;
+      }
 
       if (raw === null) {
         return {

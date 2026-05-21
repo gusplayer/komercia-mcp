@@ -159,9 +159,9 @@ describe('LookupKomerciaStoreTool', () => {
       expect(result.content[0]?.text).toContain('No Komercia store matches');
     });
 
-    it('returns error text when the lookup throws', async () => {
+    it('treats a thrown lookup as "no match" — Komercia returns HTTP 500 for unknown criteria', async () => {
       const client = makeClient({
-        lookupTemplate: vi.fn().mockRejectedValue(new Error('Network down')),
+        lookupTemplate: vi.fn().mockRejectedValue(new Error('HTTP 500 from /api/v1/templates/...')),
       });
       const tool = new LookupKomerciaStoreTool(makeRegistry(), client);
 
@@ -169,8 +169,8 @@ describe('LookupKomerciaStoreTool', () => {
         { domain: 'altatekmarket' },
         mockMerchantContext,
       );
-      expect(result.content[0]?.text).toContain('Failed to look up');
-      expect(result.content[0]?.text).toContain('Network down');
+      expect(result.content[0]?.text).toContain('No Komercia store matches');
+      expect(result.content[0]?.text).not.toContain('HTTP 500');
     });
   });
 });

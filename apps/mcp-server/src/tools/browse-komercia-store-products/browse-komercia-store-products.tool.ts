@@ -179,7 +179,16 @@ export class BrowseKomerciaStoreProductsTool implements ITool, OnModuleInit {
         displayLabel = `store ${storeId}`;
       } else {
         const criteria = normalizeDomain(target);
-        const lookup = await client.storefrontPublic.lookupTemplate(criteria);
+        // Komercia's templates lookup returns HTTP 500 (not null) when the
+        // criteria doesn't match any store, so we treat ANY throw from it as
+        // "not found" and surface the friendly message instead of leaking
+        // the upstream HTTP code.
+        let lookup;
+        try {
+          lookup = await client.storefrontPublic.lookupTemplate(criteria);
+        } catch {
+          lookup = null;
+        }
         if (lookup === null) {
           return {
             content: [
