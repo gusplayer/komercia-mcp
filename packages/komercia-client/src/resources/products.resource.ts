@@ -82,6 +82,21 @@ export class ProductsResource {
   }
 
   /**
+   * Fallback list path. The Node `filter-products` endpoint 500s for some
+   * stores (Komercia bug — observed for store 18173 across all page sizes).
+   * Laravel's `/api/admin/productos` returns the full catalogue in one shot
+   * as JSON. Field names follow the Laravel/legacy convention (`inventario`,
+   * `categoria_producto`, `foto_cloudinary`) — the adapter handles both.
+   */
+  async listAllFromLaravel(): Promise<KomerciaProduct[]> {
+    const response = await this.laravelHttp.get<{ data: KomerciaProduct[] }>(
+      '/api/admin/productos',
+      { auth: `Bearer ${this.laravelToken}` },
+    );
+    return response.data;
+  }
+
+  /**
    * Fetch all products by iterating pages from list().
    * Aggregates all pages until no more products are returned.
    */

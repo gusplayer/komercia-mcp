@@ -178,9 +178,16 @@ export class ExportProductsTool implements ITool, OnModuleInit {
         storeId: merchantContext.storeId,
       });
 
-      // exportPaged stops when allProducts.length >= response.total (avoids
-      // the Komercia 500 that occurs when requesting a page beyond total).
-      const rawProducts = await client.products.exportPaged({ limit: PAGE_SIZE });
+      // Node `filter-products` is the preferred path (richer fields, native
+      // pagination) but 500s for some stores — Komercia bug observed across
+      // all page sizes for at least store 18173. We fall back to Laravel's
+      // `/api/admin/productos` which returns the entire catalogue at once.
+      let rawProducts;
+      try {
+        rawProducts = await client.products.exportPaged({ limit: PAGE_SIZE });
+      } catch {
+        rawProducts = await client.products.listAllFromLaravel();
+      }
       const allProducts: Product[] = rawProducts
         .map(toProduct)
         .filter((p) =>
