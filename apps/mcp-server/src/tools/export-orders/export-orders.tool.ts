@@ -13,7 +13,27 @@ import type { KomerciaOrder } from '@komercia-mcp/komercia-client';
 import type { Order } from '@komercia-mcp/shared';
 import type { Tool } from '@modelcontextprotocol/sdk/types.js';
 
-const DISPLAY_LIMIT = 100;
+// Raw rows the tool will dump into the markdown response. 1000 covers the
+// vast majority of merchant histories without blowing past reasonable
+// response sizes. Bigger stores should use date filters or summary mode.
+const DISPLAY_LIMIT = 1000;
+
+const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
+const YEAR_RE = /^\d{4}$/;
+
+interface ExportOrdersArgsParsed {
+  currency: string;
+  summary: boolean;
+  start_date?: string;
+  end_date?: string;
+  year?: string;
+}
+
+interface MonthlyBucket {
+  month: string; // YYYY-MM
+  count: number;
+  revenue: number;
+}
 
 function escapeCsv(value: string | number | null | undefined): string {
   const s = value === null || value === undefined ? '' : String(value);
@@ -74,16 +94,89 @@ function ordersToCsv(rawOrders: KomerciaOrder[], adapted: Order[]): string {
   return [header, ...rows].join('\n');
 }
 
-interface ExportOrdersArgs {
-  currency?: string;
+function parseExportOrdersArgs(val: unknown): ExportOrdersArgsParsed | string {
+  if (val === null || val === undefined) {
+    return { currency: 'COP', summary: false };
+  }
+  if (typeof val !== 'object') return 'Invalid arguments: expected an object.';
+  const obj = val as Record<string, unknown>;
+
+  let currency = 'COP';
+  if (obj['currency'] !== undefined) {
+    if (typeof obj['currency'] !== 'string') return 'Invalid arguments: currency must be a string.';
+    currency = obj['currency'];
+  }
+  let summary = false;
+  if (obj['summary'] !== undefined) {
+    if (typeof obj['summary'] !== 'boolean') return 'Invalid arguments: summary must be a boolean.';
+    summary = obj['summary'];
+  }
+  const parsed: ExportOrdersArgsParsed = { currency, summary };
+  if (obj['start_date'] !== undefined) {
+    if (typeof obj['start_date'] !== 'string' || !DATE_RE.test(obj['start_date'])) {
+      return 'Invalid arguments: start_date must be a date string in YYYY-MM-DD format.';
+    }
+    parsed.start_date = obj['start_date'];
+  }
+  if (obj['end_date'] !== undefined) {
+    if (typeof obj['end_date'] !== 'string' || !DATE_RE.test(obj['end_date'])) {
+      return 'Invalid arguments: end_date must be a date string in YYYY-MM-DD format.';
+    }
+    parsed.end_date = obj['end_date'];
+  }
+  if (obj['year'] !== undefined) {
+    const y = typeof obj['year'] === 'number' ? String(obj['year']) : obj['year'];
+    if (typeof y !== 'string' || !YEAR_RE.test(y)) {
+      return 'Invalid arguments: year must be a 4-digit string or number.';
+    }
+    parsed.year = y;
+  }
+  return parsed;
 }
 
-function isExportOrdersArgs(val: unknown): val is ExportOrdersArgs {
-  if (val === null || val === undefined) return true;
-  if (typeof val !== 'object') return false;
-  const obj = val as Record<string, unknown>;
-  if (obj['currency'] !== undefined && typeof obj['currency'] !== 'string') return false;
-  return true;
+function orderDate(o: KomerciaOrder): string {
+  const fecha = o['fecha'];
+  if (typeof fecha === 'string' && DATE_RE.test(fecha.slice(0, 10))) return fecha.slice(0, 10);
+  const createdAt = o['created_at'];
+  if (typeof createdAt === 'string' && createdAt.length >= 10) return createdAt.slice(0, 10);
+  return '';
+}
+
+function applyDateFilters(
+  orders: KomerciaOrder[],
+  args: ExportOrdersArgsParsed,
+): KomerciaOrder[] {
+  const yearPrefix = args.year !== undefined ? `${args.year}-` : null;
+  const start = args.start_date;
+  const end = args.end_date;
+  if (yearPrefix === null && start === undefined && end === undefined) return orders;
+
+  return orders.filter((o) => {
+    const d = orderDate(o);
+    if (d === '') return false;
+    if (yearPrefix !== null && !d.startsWith(yearPrefix)) return false;
+    if (start !== undefined && d < start) return false;
+    if (end !== undefined && d > end) return false;
+    return true;
+  });
+}
+
+function buildMonthlySummary(orders: KomerciaOrder[]): MonthlyBucket[] {
+  const buckets = new Map<string, MonthlyBucket>();
+  for (const o of orders) {
+    const d = orderDate(o);
+    if (d === '') continue;
+    const month = d.slice(0, 7); // YYYY-MM
+    const bucket = buckets.get(month) ?? { month, count: 0, revenue: 0 };
+    bucket.count += 1;
+    bucket.revenue += typeof o.total === 'number' ? o.total : 0;
+    buckets.set(month, bucket);
+  }
+  return Array.from(buckets.values()).sort((a, b) => a.month.localeCompare(b.month));
+}
+
+function formatNumber(n: number): string {
+  return n.toLocaleString('es-CO');
 }
 
 @Injectable()
@@ -91,18 +184,40 @@ export class ExportOrdersTool implements ITool, OnModuleInit {
   readonly definition: Tool = {
     name: 'export_orders',
     description:
-      'Exports the complete order history from the merchant\'s Komercia store as CSV. ' +
-      'Returns all orders with customer info, totals, payment method, coupon, and delivery status. ' +
-      'Useful for accounting, CRM imports, or migrating to another platform. ' +
-      'Example prompts: "Export all my orders", ' +
-      '"Give me a CSV of my sales history", ' +
-      '"Download my order data".',
+      'Exports the order history from the merchant\'s Komercia store. ' +
+      'Two output modes: (a) detailed CSV with one row per order (default), ' +
+      'or (b) monthly summary aggregates (count + revenue per month) when ' +
+      'summary=true — ideal for building charts without loading all rows. ' +
+      'Supports date filtering via start_date / end_date (YYYY-MM-DD) or year ' +
+      '(4-digit). Useful for accounting, CRM imports, migrating to another ' +
+      'platform, or building monthly/yearly sales analytics. ' +
+      'Example prompts: "Export all my orders", "Give me a CSV of my sales history", ' +
+      '"Build a monthly chart of my 2025 sales" (use summary=true, year=2025), ' +
+      '"Orders from January 2026" (use start_date+end_date).',
     inputSchema: {
       type: 'object',
       properties: {
         currency: {
           type: 'string',
           description: 'Optional. Currency code for totals (e.g. COP, USD). Defaults to COP.',
+        },
+        summary: {
+          type: 'boolean',
+          description:
+            'Optional. When true, returns aggregated monthly stats (count + revenue per month) ' +
+            'instead of the raw CSV. Recommended for charts and high-level analytics.',
+        },
+        start_date: {
+          type: 'string',
+          description: 'Optional. Start date inclusive, format YYYY-MM-DD.',
+        },
+        end_date: {
+          type: 'string',
+          description: 'Optional. End date inclusive, format YYYY-MM-DD.',
+        },
+        year: {
+          type: 'string',
+          description: 'Optional. 4-digit year filter (e.g. "2025"). Shorthand for start_date+end_date on a single year.',
         },
       },
       required: [],
@@ -123,10 +238,9 @@ export class ExportOrdersTool implements ITool, OnModuleInit {
     args: unknown,
     merchantContext: MerchantContext,
   ): Promise<CallToolResult> {
-    if (!isExportOrdersArgs(args)) {
-      return {
-        content: [{ type: 'text', text: 'Invalid arguments.' }],
-      };
+    const parsedArgs = parseExportOrdersArgs(args);
+    if (typeof parsedArgs === 'string') {
+      return { content: [{ type: 'text', text: parsedArgs }] };
     }
 
     const session = await this.sessionService.getSession(merchantContext.jti);
@@ -154,77 +268,128 @@ export class ExportOrdersTool implements ITool, OnModuleInit {
         storeId: merchantContext.storeId,
       });
 
-      const currency = (args).currency ?? 'COP';
+      const { currency } = parsedArgs;
 
       // PRIMARY: Laravel paginator — returns the user's full order history.
-      // Komercia's Node export-sales endpoint is broken (silently returns
-      // only Wompi-paid orders), so we no longer rely on it as the primary.
       const { orders: rawOrders, total } = await client.orders.listAll();
 
       // Filter to the storeId the merchant is connected as. Komercia's
       // paginator is user-scoped (returns all stores the merchant owns).
-      const inStore = rawOrders.filter(
+      const inStoreOrders = rawOrders.filter(
         (o) => String(o.tienda) === merchantContext.storeId,
       );
 
+      // Decide which dataset to expose:
+      //   - inStore set when it has rows
+      //   - otherwise, fall back to ALL orders the merchant has access to
+      //     with a clear disclosure (multi-store / wrong-session scenario)
+      const usingFallbackScope = inStoreOrders.length === 0 && rawOrders.length > 0;
+      const baseDataset = usingFallbackScope ? rawOrders : inStoreOrders;
+
+      // Date / year filtering operates on whichever dataset we exposed.
+      const filtered = applyDateFilters(baseDataset, parsedArgs);
+
+      const filterDescParts: string[] = [];
+      if (parsedArgs.year !== undefined) filterDescParts.push(`year=${parsedArgs.year}`);
+      if (parsedArgs.start_date !== undefined) filterDescParts.push(`start=${parsedArgs.start_date}`);
+      if (parsedArgs.end_date !== undefined) filterDescParts.push(`end=${parsedArgs.end_date}`);
+      const filterDesc = filterDescParts.length > 0 ? ` (filtered: ${filterDescParts.join(', ')})` : '';
+
+      const scopeLabel = usingFallbackScope
+        ? `your Komercia account`
+        : `store ${merchantContext.storeId}`;
+
       const sectionLines: string[] = [];
 
-      if (inStore.length > 0) {
-        const adapted = inStore.map(toOrder);
-        const display = inStore.slice(0, DISPLAY_LIMIT);
-        const displayAdapted = adapted.slice(0, DISPLAY_LIMIT);
-        const csv = ordersToCsv(display, displayAdapted);
+      if (filtered.length === 0 && total > 0) {
         sectionLines.push(
-          `**Orders Export — ${String(inStore.length)} orders for store ${merchantContext.storeId} (${currency})**`,
+          `**Orders Export — 0 orders${filterDesc} (${currency})**`,
           '',
-          'Columns: id, fecha, created_at, cliente, email, total, currency, metodo_pago, estado, estado_entrega, cupon, canal, tienda',
-          '',
-          '```csv',
-          csv,
-          '```',
+          filterDescParts.length > 0
+            ? `No orders match the requested filters in ${scopeLabel}. Try a broader date range or omit filters.`
+            : `No orders found for ${scopeLabel}. Komercia reports ${String(total)} total orders for your account — re-authenticate at mcp.komercia.co if needed.`,
         );
-        if (inStore.length > DISPLAY_LIMIT) {
-          sectionLines.push(
-            '',
-            `_Showing ${String(DISPLAY_LIMIT)} of ${String(inStore.length)} orders. Ask for date-range filters to narrow down further._`,
-          );
-        }
-        if (total > inStore.length) {
-          sectionLines.push(
-            '',
-            `_Note: your Komercia account has ${String(total)} orders total across all your stores. ${String(inStore.length)} belong to store ${merchantContext.storeId}._`,
-          );
-        }
-      } else if (total > 0) {
-        // No orders matched the connected storeId, but the user does have
-        // orders in their Komercia account. Show all of them with a
-        // disclosure so the merchant understands the scope.
-        const adapted = rawOrders.map(toOrder);
-        const display = rawOrders.slice(0, DISPLAY_LIMIT);
-        const displayAdapted = adapted.slice(0, DISPLAY_LIMIT);
-        const csv = ordersToCsv(display, displayAdapted);
-        sectionLines.push(
-          `**Orders Export — ${String(rawOrders.length)} orders across your Komercia account (${currency})**`,
-          '',
-          `_Heads up: zero orders are linked to the storeId currently in your MCP session (\`${merchantContext.storeId}\`). The orders below belong to other stores you own. If you intended to query a specific store, re-authenticate at mcp.komercia.co from that store's panel._`,
-          '',
-          'Columns: id, fecha, created_at, cliente, email, total, currency, metodo_pago, estado, estado_entrega, cupon, canal, tienda',
-          '',
-          '```csv',
-          csv,
-          '```',
-        );
-        if (rawOrders.length > DISPLAY_LIMIT) {
-          sectionLines.push(
-            '',
-            `_Showing ${String(DISPLAY_LIMIT)} of ${String(rawOrders.length)} orders._`,
-          );
-        }
-      } else {
+      } else if (filtered.length === 0) {
         sectionLines.push(
           `**Orders Export — 0 orders (${currency})**`,
           '',
           'No orders found for your Komercia account. If you have a store with sales, double-check that you logged in with the right account at mcp.komercia.co.',
+        );
+      } else if (parsedArgs.summary) {
+        // Aggregated mode — chart-ready, token-cheap.
+        const buckets = buildMonthlySummary(filtered);
+        const totalRevenue = filtered.reduce(
+          (acc, o) => acc + (typeof o.total === 'number' ? o.total : 0),
+          0,
+        );
+        const avgTicket = filtered.length > 0 ? Math.round(totalRevenue / filtered.length) : 0;
+
+        sectionLines.push(
+          `**Orders Summary — ${String(filtered.length)} orders${filterDesc} (${currency})**`,
+          '',
+          `**Scope:** ${scopeLabel}`,
+          `**Total revenue:** $${formatNumber(totalRevenue)} ${currency}`,
+          `**Average ticket:** $${formatNumber(avgTicket)} ${currency}`,
+          `**Months covered:** ${String(buckets.length)}`,
+          '',
+          '| Month | Orders | Revenue (' + currency + ') | Avg ticket |',
+          '| --- | ---: | ---: | ---: |',
+        );
+        for (const b of buckets) {
+          const avg = b.count > 0 ? Math.round(b.revenue / b.count) : 0;
+          sectionLines.push(
+            `| ${b.month} | ${String(b.count)} | ${formatNumber(b.revenue)} | ${formatNumber(avg)} |`,
+          );
+        }
+
+        // Also emit a tiny JSON block so Claude can build charts without
+        // having to re-parse the markdown table.
+        sectionLines.push(
+          '',
+          '```json',
+          JSON.stringify({
+            scope: scopeLabel,
+            currency,
+            total_orders: filtered.length,
+            total_revenue: totalRevenue,
+            average_ticket: avgTicket,
+            by_month: buckets,
+          }, null, 2),
+          '```',
+        );
+      } else {
+        // Detailed CSV mode.
+        const adapted = filtered.map(toOrder);
+        const display = filtered.slice(0, DISPLAY_LIMIT);
+        const displayAdapted = adapted.slice(0, DISPLAY_LIMIT);
+        const csv = ordersToCsv(display, displayAdapted);
+        sectionLines.push(
+          `**Orders Export — ${String(filtered.length)} orders${filterDesc} for ${scopeLabel} (${currency})**`,
+          '',
+          'Columns: id, fecha, created_at, cliente, email, total, currency, metodo_pago, estado, estado_entrega, cupon, canal, tienda',
+          '',
+          '```csv',
+          csv,
+          '```',
+        );
+        if (filtered.length > DISPLAY_LIMIT) {
+          sectionLines.push(
+            '',
+            `_Showing ${String(DISPLAY_LIMIT)} of ${String(filtered.length)} orders. Use summary=true for aggregates, or tighten start_date/end_date to drill in._`,
+          );
+        }
+      }
+
+      // Disclosures — appended once at the bottom regardless of mode.
+      if (usingFallbackScope) {
+        sectionLines.push(
+          '',
+          `_Heads up: zero orders are linked to the storeId currently in your MCP session (\`${merchantContext.storeId}\`). The results above span every store you own. If you intended to query a specific store, re-authenticate at mcp.komercia.co from that store's panel._`,
+        );
+      } else if (total > inStoreOrders.length && filtered.length > 0) {
+        sectionLines.push(
+          '',
+          `_Note: your Komercia account has ${String(total)} orders across all your stores; ${String(inStoreOrders.length)} belong to store ${merchantContext.storeId}._`,
         );
       }
 
@@ -242,7 +407,7 @@ export class ExportOrdersTool implements ITool, OnModuleInit {
           laravelToken: session.laravelToken,
           storeId: merchantContext.storeId,
         });
-        const currency = (args).currency ?? 'COP';
+        const { currency } = parsedArgs;
         const csv = await fallbackClient.orders.exportCsv(currency);
         const rowCount = Math.max(csv.split('\n').length - 1, 0);
         return {
