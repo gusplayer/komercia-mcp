@@ -79,20 +79,26 @@ export function buildKomerciaImageUrl(
 
   if (preset === 'raw') return normalized;
 
+  // Simpler transformation grammar than the storefront's full c_crop+g_custom
+  // chain — `g_custom` requires a per-image focal point that not every product
+  // has set, and the two-group `c_crop/c_pad` pipeline sometimes fails to
+  // render inside sandboxed iframes (Claude.ai artifacts, embeddable previews).
+  // `c_fill` is universal: it crops smart-center to fill the box. We keep
+  // f_auto (WebP/AVIF), q_auto (smart compression), and dpr_auto (retina).
   let transformation: string;
   switch (preset) {
     case 'thumbnail':
-      transformation = `dpr_auto,f_auto,fl_lossy,q_auto,c_crop,g_custom/h_80,w_80,b_auto,c_pad`;
+      transformation = `f_auto,q_auto,c_fill,w_80,h_80`;
       break;
     case 'hires':
-      transformation = `dpr_auto,f_auto,q_auto:best,c_crop,g_custom/h_${String(h)},w_${String(w)},b_auto,c_pad`;
+      transformation = `f_auto,q_auto:best,c_fill,w_${String(w)},h_${String(h)}`;
       break;
     case 'variant':
-      transformation = `dpr_auto,f_auto,fl_lossy,q_auto,b_auto,c_scale,h_${String(h)},w_${String(w)}`;
+      transformation = `f_auto,q_auto,c_scale,w_${String(w)},h_${String(h)}`;
       break;
     case 'card':
     default:
-      transformation = `dpr_auto,f_auto,fl_lossy,q_auto,c_crop,g_custom/h_${String(h)},w_${String(w)},b_auto,c_pad`;
+      transformation = `f_auto,q_auto,c_fill,w_${String(w)},h_${String(h)}`;
       break;
   }
 
