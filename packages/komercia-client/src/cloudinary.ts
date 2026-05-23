@@ -161,3 +161,30 @@ export function buildStorefrontImageUrl(
     `https://${STOREFRONT_PROXY_HOST}/`,
   );
 }
+
+/**
+ * Fetch an image URL and return a `data:<mime>;base64,<data>` URI string.
+ * Required for contexts that block external image hosts via Content Security
+ * Policy (e.g. Claude.ai artifacts: `img-src 'self' data: blob:
+ * claudeusercontent.com`). Returns null on any fetch / encoding error so the
+ * caller can fall back to an https URL.
+ */
+export async function fetchImageAsDataUri(
+  url: string,
+  options?: { timeoutMs?: number },
+): Promise<string | null> {
+  const timeoutMs = options?.timeoutMs ?? 5000;
+  const controller = new AbortController();
+  const timer = setTimeout(() => { controller.abort(); }, timeoutMs);
+  try {
+    const response = await fetch(url, { signal: controller.signal });
+    if (!response.ok) return null;
+    const contentType = response.headers.get('content-type') ?? 'image/jpeg';
+    const buffer = Buffer.from(await response.arrayBuffer());
+    return `data:${contentType};base64,${buffer.toString('base64')}`;
+  } catch {
+    return null;
+  } finally {
+    clearTimeout(timer);
+  }
+}

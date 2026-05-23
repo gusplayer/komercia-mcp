@@ -57,6 +57,7 @@ export {
   buildHiresImageUrl,
   buildRawImageUrl,
   buildStorefrontImageUrl,
+  fetchImageAsDataUri,
 } from './cloudinary.js';
 export type { ImageTransform } from './cloudinary.js';
 export type {

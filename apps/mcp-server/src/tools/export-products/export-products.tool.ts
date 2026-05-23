@@ -1,4 +1,4 @@
-import { KomerciaClient, toProduct, toPublicProduct } from '@komercia-mcp/komercia-client';
+import { KomerciaClient, fetchImageAsDataUri, toProduct, toPublicProduct } from '@komercia-mcp/komercia-client';
 import { Injectable, OnModuleInit } from '@nestjs/common';
 
 import { KomerciaSessionService } from '../../auth/komercia-session.service.js';
@@ -17,18 +17,52 @@ const JSON_TRUNCATE_LIMIT = 100;
 // Using a small page size avoids this for stores with few products.
 const PAGE_SIZE = 5;
 
+// Hard cap on how many images we'll fetch+base64 server-side when
+// embed_images=true. Each image is ~20-30KB raw / ~28-40KB base64 — beyond
+// this we'd blow the MCP response size budget and slow the tool to a crawl.
+const EMBED_IMAGES_LIMIT = 30;
+
 interface ExportProductsArgs {
   format: 'csv' | 'json' | 'shopify' | 'woocommerce';
   category_id?: string;
+  embed_images?: boolean;
 }
 
 function isExportProductsArgs(val: unknown): val is ExportProductsArgs {
   if (typeof val !== 'object' || val === null) return false;
   const obj = val as Record<string, unknown>;
-  return (
-    typeof obj['format'] === 'string' &&
-    ['csv', 'json', 'shopify', 'woocommerce'].includes(obj['format'])
+  if (typeof obj['format'] !== 'string' || !['csv', 'json', 'shopify', 'woocommerce'].includes(obj['format'])) {
+    return false;
+  }
+  if (obj['embed_images'] !== undefined && typeof obj['embed_images'] !== 'boolean') return false;
+  return true;
+}
+
+/**
+ * For each product (up to EMBED_IMAGES_LIMIT), fetch its first canonical
+ * Cloudinary URL server-side and replace `images[0]` with a base64 data URI.
+ * Required for consumers with restrictive CSPs (Claude.ai artifacts, ChatGPT
+ * canvas) that block external image hosts. Falls back to the https URL when
+ * the fetch fails so the consumer always sees SOMETHING.
+ */
+async function embedImagesInline(products: Product[]): Promise<{ embedded: number; failed: number }> {
+  const subset = products.slice(0, EMBED_IMAGES_LIMIT);
+  let embedded = 0;
+  let failed = 0;
+  await Promise.all(
+    subset.map(async (p) => {
+      const firstImage = p.images[0];
+      if (firstImage === undefined || firstImage === '') return;
+      const dataUri = await fetchImageAsDataUri(firstImage);
+      if (dataUri !== null) {
+        p.images[0] = dataUri;
+        embedded += 1;
+      } else {
+        failed += 1;
+      }
+    }),
   );
+  return { embedded, failed };
 }
 
 function escapeCsvField(value: string | number | boolean | null | undefined): string {
@@ -125,10 +159,13 @@ export class ExportProductsTool implements ITool, OnModuleInit {
       'Exports the full product catalog from the merchant\'s Komercia store. ' +
       'Supports multiple export formats: "csv" for spreadsheet use, "json" for developers, ' +
       '"shopify" for migrating to Shopify, and "woocommerce" for migrating to WooCommerce. ' +
-      'Optionally filter by a specific category. Returns the exported data or a download link. ' +
+      'Optionally filter by a specific category. ' +
+      'Pass embed_images=true when building HTML artifacts/canvases (Claude.ai, ChatGPT): ' +
+      'the first image per product (up to 30) is fetched server-side and returned as a ' +
+      'base64 data URI so it renders inside sandboxed iframes that block external image hosts. ' +
       'Example prompts: "Export all my products as CSV", ' +
       '"Give me my product list in Shopify format", ' +
-      '"Export products from category ID abc123 as JSON".',
+      '"Build an HTML catalog of my top products" (set embed_images=true).',
     inputSchema: {
       type: 'object',
       properties: {
@@ -142,6 +179,14 @@ export class ExportProductsTool implements ITool, OnModuleInit {
           type: 'string',
           description:
             'Optional. Filter products to a specific category by its ID.',
+        },
+        embed_images: {
+          type: 'boolean',
+          description:
+            'Optional. When true, fetches the first image of each product (up to 30) ' +
+            'server-side and returns it as a base64 data URI. Required for rendering ' +
+            'in sandboxed iframes (Claude.ai artifacts, ChatGPT canvas) where CSP ' +
+            'blocks external image hosts. Increases response size by ~28KB per product.',
         },
       },
       required: ['format'],
@@ -234,6 +279,18 @@ export class ExportProductsTool implements ITool, OnModuleInit {
 
       const total = allProducts.length;
       const displayProducts = allProducts.slice(0, DISPLAY_LIMIT);
+
+      // Server-side base64 embed for sandboxed-iframe consumers. Runs only
+      // on the displayed slice (max DISPLAY_LIMIT) AND is capped further
+      // inside the helper at EMBED_IMAGES_LIMIT to keep response size sane.
+      let embedNote = '';
+      if (args.embed_images === true) {
+        const { embedded, failed } = await embedImagesInline(displayProducts);
+        embedNote = `\n\n_Embedded ${String(embedded)} product images as base64 data URIs` +
+          (failed > 0 ? ` (${String(failed)} failed to fetch)` : '') +
+          `. Use \`images[0]\` directly in <img src=""> — works inside CSP-restricted artifact iframes._`;
+      }
+
       const truncationNote =
         total > DISPLAY_LIMIT
           ? `\n\n_Showing ${String(DISPLAY_LIMIT)} of ${String(total)} products. Use category_id to filter or ask for a specific page._`
@@ -249,22 +306,22 @@ export class ExportProductsTool implements ITool, OnModuleInit {
         case 'json':
           output = productsToJson(displayProducts, total);
           prefix = `**Products Export (JSON) — ${String(total)} total**\n\n\`\`\`json\n`;
-          output = prefix + output + '\n```' + truncationNote + publicFallbackNote;
+          output = prefix + output + '\n```' + truncationNote + publicFallbackNote + embedNote;
           break;
 
         case 'csv':
           output = productsToCsv(displayProducts);
-          output = `**Products Export (CSV) — ${String(total)} total**\n\n\`\`\`csv\n${output}\n\`\`\`` + truncationNote + publicFallbackNote;
+          output = `**Products Export (CSV) — ${String(total)} total**\n\n\`\`\`csv\n${output}\n\`\`\`` + truncationNote + publicFallbackNote + embedNote;
           break;
 
         case 'shopify':
           output = productsToShopifyCsv(displayProducts);
-          output = `**Products Export (Shopify CSV) — ${String(total)} total**\n\nImport this file at: Shopify Admin → Products → Import\n\n\`\`\`csv\n${output}\n\`\`\`` + truncationNote + publicFallbackNote;
+          output = `**Products Export (Shopify CSV) — ${String(total)} total**\n\nImport this file at: Shopify Admin → Products → Import\n\n\`\`\`csv\n${output}\n\`\`\`` + truncationNote + publicFallbackNote + embedNote;
           break;
 
         case 'woocommerce':
           output = productsToWooCommerceCsv(displayProducts);
-          output = `**Products Export (WooCommerce CSV) — ${String(total)} total**\n\nImport via: WooCommerce → Products → Import\n\n\`\`\`csv\n${output}\n\`\`\`` + truncationNote + publicFallbackNote;
+          output = `**Products Export (WooCommerce CSV) — ${String(total)} total**\n\nImport via: WooCommerce → Products → Import\n\n\`\`\`csv\n${output}\n\`\`\`` + truncationNote + publicFallbackNote + embedNote;
           break;
       }
 
