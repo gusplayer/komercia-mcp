@@ -1,4 +1,4 @@
-import { KomerciaClient, toPublicProduct } from '@komercia-mcp/komercia-client';
+import { KomerciaClient, fetchImageAsDataUri, toPublicProduct } from '@komercia-mcp/komercia-client';
 import { Injectable, OnModuleInit, Optional } from '@nestjs/common';
 
 import { ToolRegistry } from '../../mcp/tool.registry.js';
@@ -36,9 +36,11 @@ interface BrowseArgs {
   min_price?: number;
   max_price?: number;
   sort?: SortKey;
+  embed_images?: boolean;
 }
 
 const DIGIT_RE = /^\d+$/;
+const EMBED_IMAGES_LIMIT = 30;
 
 function isBrowseArgs(val: unknown): val is BrowseArgs {
   if (typeof val !== 'object' || val === null) return false;
@@ -64,7 +66,7 @@ function isBrowseArgs(val: unknown): val is BrowseArgs {
 
   if (!optInt('page') || !optInt('limit')) return false;
   if (!optString('search') || !optString('category_id') || !optString('subcategory_id')) return false;
-  if (!optBool('free_shipping_only')) return false;
+  if (!optBool('free_shipping_only') || !optBool('embed_images')) return false;
   if (!optNumber('min_price') || !optNumber('max_price')) return false;
   if (obj['sort'] !== undefined) {
     const allowed: SortKey[] = ['price_asc', 'price_desc', 'alphabetic', 'top_sales', 'favorite'];
@@ -134,6 +136,15 @@ export class BrowseKomerciaStoreProductsTool implements ITool, OnModuleInit {
           type: 'string',
           enum: ['price_asc', 'price_desc', 'alphabetic', 'top_sales', 'favorite'],
           description: 'Sort order.',
+        },
+        embed_images: {
+          type: 'boolean',
+          description:
+            'Optional. When true, fetches the first image of each product (up to 30) ' +
+            'server-side and returns it as a base64 data URI in `images[0]`. Required ' +
+            'for rendering inside sandboxed iframes (Claude.ai artifacts, ChatGPT ' +
+            'canvas) where CSP blocks external image hosts. Increases response size by ' +
+            '~28KB per product. For real storefronts/PWAs, use the https URLs instead.',
         },
       },
       required: ['target'],
@@ -210,6 +221,31 @@ export class BrowseKomerciaStoreProductsTool implements ITool, OnModuleInit {
       const response = await client.storefrontPublic.listPublicProducts(storeId, params);
       const products = response.publicProductList.map(toPublicProduct);
 
+      // Server-side base64 embed for sandboxed-iframe consumers. Capped at
+      // EMBED_IMAGES_LIMIT so a hot store doesn't blow up response size.
+      let embedNote = '';
+      if (args.embed_images === true) {
+        const subset = products.slice(0, EMBED_IMAGES_LIMIT);
+        let embedded = 0;
+        let failed = 0;
+        await Promise.all(
+          subset.map(async (p) => {
+            const firstImage = p.images[0];
+            if (firstImage === undefined || firstImage === '') return;
+            const dataUri = await fetchImageAsDataUri(firstImage);
+            if (dataUri !== null) {
+              p.images[0] = dataUri;
+              embedded += 1;
+            } else {
+              failed += 1;
+            }
+          }),
+        );
+        embedNote = `\n\n_Embedded ${String(embedded)} product images as base64 data URIs` +
+          (failed > 0 ? ` (${String(failed)} failed to fetch)` : '') +
+          `. Use \`images[0]\` directly in <img src=""> — works inside CSP-restricted artifact iframes._`;
+      }
+
       if (products.length === 0) {
         return {
           content: [
@@ -249,7 +285,7 @@ export class BrowseKomerciaStoreProductsTool implements ITool, OnModuleInit {
       headerLines.push('');
       headerLines.push('_Only active (published) products are shown. For the full catalogue including drafts, the store owner must connect via OAuth._');
 
-      return { content: [{ type: 'text', text: headerLines.join('\n') }] };
+      return { content: [{ type: 'text', text: headerLines.join('\n') + embedNote }] };
     } catch (err) {
       const message = err instanceof Error ? err.message : 'An unknown error occurred';
       return {
