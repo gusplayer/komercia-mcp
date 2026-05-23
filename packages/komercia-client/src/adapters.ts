@@ -1,5 +1,9 @@
 
-import { buildCardImageUrl } from "./cloudinary.js";
+import {
+  buildCardImageUrl,
+  buildRawImageUrl,
+  buildStorefrontImageUrl,
+} from "./cloudinary.js";
 
 import type { KomerciaCategory } from "./resources/categories.resource.js";
 import type { KomerciaCustomer } from "./resources/customers.resource.js";
@@ -125,25 +129,30 @@ export function toProduct(k: KomerciaProduct): Product {
     }
   }
 
-  // Images: Node uses `imagenes: string[]`; Laravel returns a single
-  // `foto_cloudinary` URL plus a less-reliable `foto` path. Run every URL
-  // through buildCardImageUrl so we serve the Komercia CDN proxy variant
-  // with storefront-compatible transformations (WebP/AVIF, retina, focal
-  // point cropping) instead of the raw Cloudinary URL. The `sin_foto.jpeg`
-  // sentinel is dropped to `null` and filtered out.
-  let images: string[] = [];
+  // Collect the raw source URLs first — Node uses `imagenes: string[]`;
+  // Laravel returns a single `foto_cloudinary` URL plus a less-reliable
+  // `foto` path. We then derive THREE parallel arrays so consumers can
+  // pick: optimized for embedding (`images`), original for downloads
+  // (`images_original`), and storefront-CDN for browser rendering
+  // (`images_storefront`). The `sin_foto.jpeg` sentinel drops to null
+  // and filters out in every variant.
+  const rawSources: string[] = [];
   const imgs = k["imagenes"];
   if (Array.isArray(imgs)) {
-    images = imgs
-      .map((u) => buildCardImageUrl(String(u)))
-      .filter((u): u is string => u !== null);
+    for (const u of imgs) rawSources.push(String(u));
   } else {
     const photo = k["foto_cloudinary"];
-    if (typeof photo === "string" && photo.length > 0) {
-      const optimized = buildCardImageUrl(photo);
-      if (optimized !== null) images = [optimized];
-    }
+    if (typeof photo === "string" && photo.length > 0) rawSources.push(photo);
   }
+  const images = rawSources
+    .map((u) => buildCardImageUrl(u))
+    .filter((u): u is string => u !== null);
+  const imagesOriginal = rawSources
+    .map((u) => buildRawImageUrl(u))
+    .filter((u): u is string => u !== null);
+  const imagesStorefront = rawSources
+    .map((u) => buildStorefrontImageUrl(u))
+    .filter((u): u is string => u !== null);
 
   // Active: Node sends boolean; Laravel sends 1/0.
   const rawActive = k["activo"];
@@ -189,6 +198,8 @@ export function toProduct(k: KomerciaProduct): Product {
     stock,
     category_id: categoryId,
     images,
+    images_original: imagesOriginal,
+    images_storefront: imagesStorefront,
     active,
     created_at: createdAt,
     updated_at: updatedAt,
@@ -543,18 +554,24 @@ export function toBlogPost(k: KomerciaBlogPost): BlogPost {
 export function toPublicProduct(k: KomerciaPublicProduct): Product {
   let sku =
     typeof k.sku === "string" && k.sku.length > 0 ? k.sku : null;
-  const images: string[] = [];
-  // Same Cloudinary-proxy + transformation logic as `toProduct`. Both raw
-  // sources (`foto_cloudinary` first, fall back to legacy `foto`) are run
-  // through buildCardImageUrl so the consumer renders the optimized URL.
+  // Same triple-variant treatment as `toProduct`: optimized canonical,
+  // original source, and storefront-CDN URLs. Both raw sources
+  // (`foto_cloudinary` first, fall back to legacy `foto`) get the trio.
   const rawImage = typeof k.foto_cloudinary === "string" && k.foto_cloudinary.length > 0
     ? k.foto_cloudinary
     : typeof k.foto === "string" && k.foto.length > 0
       ? k.foto
       : null;
+  const images: string[] = [];
+  const imagesOriginal: string[] = [];
+  const imagesStorefront: string[] = [];
   if (rawImage !== null) {
     const optimized = buildCardImageUrl(rawImage);
     if (optimized !== null) images.push(optimized);
+    const original = buildRawImageUrl(rawImage);
+    if (original !== null) imagesOriginal.push(original);
+    const storefront = buildStorefrontImageUrl(rawImage);
+    if (storefront !== null) imagesStorefront.push(storefront);
   }
 
   let price = k.precio;
@@ -577,6 +594,8 @@ export function toPublicProduct(k: KomerciaPublicProduct): Product {
     stock,
     category_id: null,
     images,
+    images_original: imagesOriginal,
+    images_storefront: imagesStorefront,
     active: true,
     created_at: "",
     updated_at: "",

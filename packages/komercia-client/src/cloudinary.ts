@@ -1,29 +1,44 @@
 // Cloudinary URL helpers — mirror the transformations the public Komercia
 // storefront applies (see utils/cloudinary.js + mixins/cloudinary.js in the
-// stores-templates-nuxt repo) so our adapters return image URLs that:
+// stores-templates-nuxt repo).
 //
-//   1. Carry the standard storefront transformations (dpr_auto, f_auto for
-//      WebP/AVIF, fl_lossy, q_auto, c_crop+g_custom for focal-point cropping,
-//      h/w bounds, b_auto+c_pad background fill).
-//   2. Map the `sin_foto.jpeg` sentinel to `null` so callers know to render
-//      a placeholder rather than a broken URL.
-//   3. Normalize older `komercia-stores.res.cloudinary.com` subdomain
-//      variants into the canonical `res.cloudinary.com/{account}/...` form.
+// We expose THREE variants of every image because each shines in a different
+// consumer context:
 //
-// We keep the canonical Cloudinary host (`res.cloudinary.com`) — Komercia's
-// own `img.komercia.store` proxy is great for the storefront but is NOT a
-// well-known CDN, so sandboxed renderers (Claude.ai artifacts, ChatGPT
-// canvas, embeddable previews) often refuse to fetch from it. Cloudinary's
-// own host is universally whitelisted and serves the same transformations.
+//   1. canonical (buildKomerciaImageUrl): `res.cloudinary.com` + simplified
+//      transformations (f_auto, q_auto, c_fill). Universally whitelisted in
+//      sandboxed iframes (Claude.ai artifacts, ChatGPT canvas, ...). Default
+//      for inline rendering.
+//   2. storefront (buildStorefrontImageUrl): `img.komercia.store` proxy +
+//      same transformations. Matches what the live Komercia storefront uses,
+//      leverages Komercia's edge cache, but the host is unknown to some
+//      sandbox allowlists. Best when the consumer is a regular browser and
+//      you want CDN warm cache.
+//   3. raw (buildRawImageUrl): the original URL straight from the Komercia
+//      API, no transformations. Best for download archives, migration to
+//      another platform, or any case where you want the full-resolution
+//      source.
 //
-// Backwards-compatible: a raw URL that doesn't match the Cloudinary pattern
-// is returned unchanged; a missing/empty input returns `null`.
+// All three normalize `sin_foto.jpeg` to `null` and the legacy
+// `komercia-stores.res.cloudinary.com` subdomain to the canonical host.
 
 const PLACEHOLDER_SENTINEL = 'sin_foto.jpeg';
 const CLOUDINARY_HOST = 'res.cloudinary.com';
 const SUBDOMAIN_VARIANT = 'komercia-stores.res.cloudinary.com';
+const STOREFRONT_PROXY_HOST = 'img.komercia.store';
 
 const UPLOAD_MARKER = '/image/upload/';
+
+function normalizeRawUrl(rawUrl: string | null | undefined): string | null {
+  if (rawUrl === null || rawUrl === undefined) return null;
+  const trimmed = rawUrl.trim();
+  if (trimmed === '' || trimmed === PLACEHOLDER_SENTINEL) return null;
+  const variantHostPrefix = `https://${SUBDOMAIN_VARIANT}/`;
+  if (trimmed.startsWith(variantHostPrefix)) {
+    return `https://${CLOUDINARY_HOST}/komercia-stores/${trimmed.slice(variantHostPrefix.length)}`;
+  }
+  return trimmed;
+}
 
 export interface ImageTransform {
   /** Pixel width target. Default 400 (card). */
@@ -57,21 +72,11 @@ export function buildKomerciaImageUrl(
   rawUrl: string | null | undefined,
   transform?: ImageTransform,
 ): string | null {
-  if (rawUrl === null || rawUrl === undefined) return null;
-  const trimmed = rawUrl.trim();
-  if (trimmed === '' || trimmed === PLACEHOLDER_SENTINEL) return null;
-
-  // Normalize the `komercia-stores.res.cloudinary.com` subdomain variant —
-  // some older stores embed this host, in which case the path is missing
-  // the `/komercia-stores/` account prefix. Restore it.
-  let normalized = trimmed;
-  const variantHostPrefix = `https://${SUBDOMAIN_VARIANT}/`;
-  if (normalized.startsWith(variantHostPrefix)) {
-    normalized = `https://${CLOUDINARY_HOST}/komercia-stores/${normalized.slice(variantHostPrefix.length)}`;
-  }
+  const normalized = normalizeRawUrl(rawUrl);
+  if (normalized === null) return null;
 
   // Only canonical Cloudinary URLs get the transformation treatment.
-  if (!normalized.startsWith(`https://${CLOUDINARY_HOST}/`)) return trimmed;
+  if (!normalized.startsWith(`https://${CLOUDINARY_HOST}/`)) return normalized;
 
   const w = transform?.w ?? 400;
   const h = transform?.h ?? 400;
@@ -125,4 +130,34 @@ export function buildThumbnailImageUrl(rawUrl: string | null | undefined): strin
 /** Convenience: hi-res (1200x1200, lossless-ish for product detail / zoom). */
 export function buildHiresImageUrl(rawUrl: string | null | undefined): string | null {
   return buildKomerciaImageUrl(rawUrl, { preset: 'hires', w: 1200, h: 1200 });
+}
+
+/**
+ * The original URL exactly as Komercia returned it, with only the legacy
+ * subdomain variant normalized and the sin_foto.jpeg sentinel dropped to
+ * null. Use this when you need the source resolution (e.g. download archive,
+ * Shopify migration where the import handles its own resizing).
+ */
+export function buildRawImageUrl(rawUrl: string | null | undefined): string | null {
+  return normalizeRawUrl(rawUrl);
+}
+
+/**
+ * Same transformations as buildKomerciaImageUrl, but served via Komercia's
+ * own `img.komercia.store` CDN proxy. Matches what the live storefront uses,
+ * benefits from Komercia's edge cache, but the host is not in every sandbox
+ * allowlist — pass it to regular-browser consumers (PWA, native apps, server
+ * rendering) and prefer the canonical helper for embeddable contexts.
+ */
+export function buildStorefrontImageUrl(
+  rawUrl: string | null | undefined,
+  transform?: ImageTransform,
+): string | null {
+  const canonical = buildKomerciaImageUrl(rawUrl, transform);
+  if (canonical === null) return null;
+  if (!canonical.startsWith(`https://${CLOUDINARY_HOST}/`)) return canonical;
+  return canonical.replace(
+    `https://${CLOUDINARY_HOST}/`,
+    `https://${STOREFRONT_PROXY_HOST}/`,
+  );
 }

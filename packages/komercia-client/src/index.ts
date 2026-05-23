@@ -55,6 +55,8 @@ export {
   buildCardImageUrl,
   buildThumbnailImageUrl,
   buildHiresImageUrl,
+  buildRawImageUrl,
+  buildStorefrontImageUrl,
 } from './cloudinary.js';
 export type { ImageTransform } from './cloudinary.js';
 export type {

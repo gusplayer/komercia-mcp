@@ -32,7 +32,24 @@ export interface Product {
   compare_at_price: number | null;
   stock: number;
   category_id: string | null;
+  /**
+   * Canonical optimized URLs (res.cloudinary.com + f_auto,q_auto,c_fill).
+   * Default for inline rendering — universally allowed in sandboxed iframes.
+   */
   images: string[];
+  /**
+   * Original source URLs straight from Komercia (no transformations applied).
+   * Use for download archives, migrations to platforms that resize on import,
+   * or anywhere full-resolution matters.
+   */
+  images_original: string[];
+  /**
+   * Optimized URLs served via Komercia's own CDN proxy (img.komercia.store).
+   * Matches what the live storefront uses; benefits from Komercia edge cache.
+   * Some sandbox allowlists don't include this host — prefer `images` for
+   * embeddable contexts.
+   */
+  images_storefront: string[];
   active: boolean;
   created_at: string;
   updated_at: string;

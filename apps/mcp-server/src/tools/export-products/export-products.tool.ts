@@ -53,9 +53,17 @@ function productsToJson(products: Product[], total: number): string {
 }
 
 function productsToCsv(products: Product[]): string {
-  const header = toCsvRow(['id', 'name', 'sku', 'price', 'compare_at_price', 'stock', 'category_id', 'active', 'created_at', 'updated_at']);
+  const header = toCsvRow([
+    'id', 'name', 'sku', 'price', 'compare_at_price', 'stock', 'category_id',
+    'image_url', 'image_url_original', 'image_url_storefront',
+    'active', 'created_at', 'updated_at',
+  ]);
   const rows = products.map((p) =>
-    toCsvRow([p.id, p.name, p.sku, p.price, p.compare_at_price, p.stock, p.category_id, p.active, p.created_at, p.updated_at]),
+    toCsvRow([
+      p.id, p.name, p.sku, p.price, p.compare_at_price, p.stock, p.category_id,
+      p.images[0] ?? '', p.images_original[0] ?? '', p.images_storefront[0] ?? '',
+      p.active, p.created_at, p.updated_at,
+    ]),
   );
   return [header, ...rows].join('\n');
 }
@@ -64,6 +72,7 @@ function productsToShopifyCsv(products: Product[]): string {
   const header = toCsvRow([
     'Handle', 'Title', 'Body HTML', 'Vendor', 'Type', 'Tags', 'Published',
     'Option1 Name', 'Option1 Value', 'Variant Price', 'Variant Inventory Qty',
+    'Image Src',
   ]);
   const rows = products.map((p) => {
     const handle = p.name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
@@ -79,6 +88,9 @@ function productsToShopifyCsv(products: Product[]): string {
       'Default Title',
       p.price,
       p.stock,
+      // Shopify import works best with the original full-res URL — Shopify
+      // re-encodes images server-side and a downscaled source loses quality.
+      p.images_original[0] ?? '',
     ]);
   });
   return [header, ...rows].join('\n');
@@ -87,6 +99,7 @@ function productsToShopifyCsv(products: Product[]): string {
 function productsToWooCommerceCsv(products: Product[]): string {
   const header = toCsvRow([
     'ID', 'Type', 'SKU', 'Name', 'Regular price', 'Stock quantity', 'Categories',
+    'Images',
   ]);
   const rows = products.map((p) =>
     toCsvRow([
@@ -97,6 +110,8 @@ function productsToWooCommerceCsv(products: Product[]): string {
       p.price,
       p.stock,
       p.category_id ?? '',
+      // WooCommerce import accepts a comma-separated list of original URLs.
+      p.images_original.join(', '),
     ]),
   );
   return [header, ...rows].join('\n');
